@@ -1,0 +1,183 @@
+"""End-to-end on generated clips: real ffmpeg, Silero VAD, scene detection, rendering, wiki and validation;
+fake STT and LLM (MLX cannot run on Linux). Plus run-loop behavior: resume, gaps, budget, breaker, errors."""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from mkb.config import Settings, load_secrets, load_settings
+from mkb.errors import NetworkError, RateLimited, Unavailable
+from mkb.fsutil import split_frontmatter
+from mkb.kb.manifest import read_manifest, read_records
+from mkb.kb.validate import validate_bundle
+from mkb.lanes import LaneCfg, Lanes
+from mkb.models import CollectionRef, Discovered
+from mkb.pipeline import Providers, Run, RunOptions, rebuild_state, requeue, run_kb
+from mkb.state import StateStore
+from mkb.states import Status
+from mkb.testing.fakes import FAKE, FAKES
+from mkb.types import Gap, utcnow
+
+OPTS = RunOptions(index=False)
+
+
+def _settings() -> Settings:
+    return load_settings(Path("mkb.toml"))
+
+
+def _run(kb: str = "demo", opts: RunOptions = OPTS):
+    return run_kb(kb, _settings(), load_secrets(), opts, overrides=FAKES)
+
+
+def _snapshot(root: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_full_run_builds_a_valid_kb(project: Path) -> None:
+    report = _run()
+    assert report.counts == {"done": 3} and report.discovered == 3
+    kb = project / "kbs" / "demo"
+    assert validate_bundle(kb) == []
+    recs = {r.attribution.video_id: r for r in read_records(kb)}
+    speech, tone, silent = (recs[f"730000000000000000{i}"] for i in (1, 2, 3))
+    assert speech.transcript.source == "stt" and speech.transcript.speech_s and speech.transcript.speech_s > 3
+    assert tone.transcript.skipped_reason == "no_speech"  # VAD gate: STT never ran on the tone
+    assert silent.transcript.skipped_reason == "no_audio"
+    stt_calls = [c for c in FAKE.calls if c.startswith("transcribe:")]
+    assert len(stt_calls) == 1
+    assert all(r.summary is not None and not r.gaps() for r in recs.values())
+    assert speech.frames and speech.observations is not None
+    # the product: a readable note with timeline, citations and qmd metadata
+    fm, body = split_frontmatter((kb / speech.note_relpath()).read_text())
+    assert fm["type"] == "Video" and fm["qmd"]["metadata"]["creator"] == "@fitcoach"
+    assert "## Timeline" in body and "[^v7300000000000000001]" in body
+    # wiki: topic pages exist for shared topics, creator pages for every creator
+    assert (kb / "wiki/topics/creatine.md").exists() and (kb / "wiki/creators/liftlab.md").exists()
+    assert len(read_manifest(kb)) == 3
+    # nothing heavy left behind; media never enters the KB
+    assert not any((project / "tmp").rglob("*.*"))
+    assert not [p for p in kb.rglob("*") if p.suffix in {".mp4", ".wav", ".jpg", ".m4a"}]
+
+
+def test_rerun_and_fresh_state_are_byte_identical(project: Path) -> None:
+    _run()
+    before = _snapshot(project / "kbs")
+    again = _run()
+    assert again.changed_files == 0 and _snapshot(project / "kbs") == before
+    # new machine: state lost, sidecars committed -> adoption, no downloads, same bytes
+    for p in (project / "state").iterdir():
+        p.unlink()
+    FAKE.calls.clear()
+    adopted = _run()
+    assert adopted.counts == {"done": 3} and adopted.changed_files == 0
+    assert not [c for c in FAKE.calls if c.startswith(("transcribe", "llm"))]
+    assert _snapshot(project / "kbs") == before
+
+
+def test_state_rebuild_from_sidecars(project: Path) -> None:
+    _run()
+    for p in (project / "state").iterdir():
+        p.unlink()
+    assert rebuild_state("demo", _settings()) == 3
+    store = StateStore(project / "state" / "mkb.db")
+    assert store.counts("demo") == {"done": 3}
+    store.close()
+
+
+def test_summary_failure_is_a_gap_and_retry_fills_it_without_downloading(project: Path) -> None:
+    FAKE.llm_fail = {"summary"}
+    _run()
+    kb = project / "kbs" / "demo"
+    recs = read_records(kb)
+    assert all(Gap.SUMMARY in r.gaps() for r in recs if r.transcript.source == "stt")
+    assert validate_bundle(kb) == []
+    FAKE.llm_fail = set()
+    FAKE.calls.clear()
+    assert requeue("demo", _settings(), statuses=[Status.DONE], gaps_only=True) >= 1
+    _run()
+    assert not any(r.gaps() for r in read_records(kb))
+    assert not [c for c in FAKE.calls if c.startswith(("fetch", "transcribe"))]
+
+
+def test_prompt_change_reruns_only_the_summary(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _run()
+    original = Providers.fingerprints
+
+    def bumped(self: Providers) -> dict[str, str]:
+        return {**original(self), "summary": "99999999"}
+
+    monkeypatch.setattr(Providers, "fingerprints", bumped)
+    requeue("demo", _settings(), statuses=[Status.DONE])
+    FAKE.calls.clear()
+    _run()
+    assert [c for c in FAKE.calls if c == "llm:summary"]
+    assert not [c for c in FAKE.calls if c.startswith(("transcribe", "llm:observe"))]
+    assert all(
+        r.provenance.fingerprints["summary"] == "99999999" for r in read_records(project / "kbs" / "demo")
+    )
+
+
+def test_budget_cap_stops_the_run_and_leaves_the_rest_pending(project: Path) -> None:
+    FAKE.cost_per_call = 1.0
+    s = _settings().model_copy(update={"llm": _settings().llm.model_copy(update={"max_usd_per_run": 1.5})})
+    report = run_kb("demo", s, load_secrets(), RunOptions(index=False, wiki_llm=False), overrides=FAKES)
+    assert report.budget_exceeded
+    assert report.counts.get("pending", 0) >= 1
+
+
+# ---------------------------------------------------------------- remote-style sources (fake collector)
+
+
+def _remote(n: int, clips: Path) -> list[Discovered]:
+    ref = CollectionRef(kb="remote", source_id="favs", source_kind="collection", discovered_via="fake")
+    clip = clips / "7300000000000000001.mp4"
+    out = []
+    for i in range(n):
+        d = Discovered.from_url(f"https://www.tiktok.com/@coach/video/{7400000000000000000 + i}", ref)
+        assert d is not None
+        out.append(d.model_copy(update={"local_path": clip}))
+    return out
+
+
+def test_breaker_stops_after_consecutive_rate_limits(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(8, clips)
+    FAKE.fail = {d.video_id: RateLimited("HTTP Error 429") for d in FAKE.discovered}
+    report = _run("remote")
+    assert report.breaker_tripped
+    fetches = [c for c in FAKE.calls if c.startswith("fetch:")]
+    assert len(fetches) == 3  # threshold 3, one IO lane: no fourth request after the trip
+    assert report.counts.get("dead", 0) == 0 and report.counts.get("pending", 0) >= 5
+
+
+def test_error_classes_route_items(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(3, clips)
+    a, b, _ = FAKE.discovered
+    FAKE.fail = {a.video_id: Unavailable("Video not available"), b.video_id: NetworkError("Connection reset")}
+    report = _run("remote")
+    assert report.counts == {"gone": 1, "retry": 1, "done": 1}
+    store = StateStore(project / "state" / "mkb.db")
+    (retry,) = store.items("remote", [Status.RETRY])
+    assert retry.next_attempt_at is not None and retry.next_attempt_at > utcnow()
+    store.close()
+    # second failure reaches max_attempts=2 -> dead
+    requeue("remote", _settings(), statuses=[Status.RETRY])
+    report = _run("remote")
+    assert report.counts == {"gone": 1, "dead": 1, "done": 1}
+
+
+def test_media_tokens_bound_videos_in_flight(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(6, clips)
+    FAKE.latency_s = 0.05
+    s, sec = _settings(), load_secrets()
+    store = StateStore(project / "state" / "mkb.db")
+    lanes = Lanes(LaneCfg(media_tokens=2))
+    run = Run("remote", s, Providers(s, sec, FAKES), store, "test-run", utcnow(), lanes)
+    run.collect()
+    asyncio.run(run.process(limit=6))
+    lanes.shutdown(wait=True)
+    assert 1 <= run.tally.media_peak <= 2
+    assert store.counts("remote") == {"done": 6}
+    store.close()

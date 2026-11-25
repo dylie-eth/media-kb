@@ -1,0 +1,857 @@
+"""The run loop: collect -> process (one coroutine per video, on lanes) -> wiki -> index -> manifest + log.
+The only module that knows stage order (ADR-022)."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import random
+import time
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Final
+
+import tenacity
+
+from mkb import __version__
+from mkb.config import Secrets, Settings
+from mkb.errors import (
+    POLICY,
+    Blocked,
+    BreakerOpen,
+    BudgetExceeded,
+    ConfigError,
+    ErrorClass,
+    ExtractorBroken,
+    ItemError,
+    ModelError,
+    NetworkError,
+    PolicyError,
+    ProviderUnavailable,
+    RateLimited,
+    classify,
+)
+from mkb.extract import frames as frames_mod
+from mkb.extract import stt as stt_mod
+from mkb.extract import vad as vad_mod
+from mkb.extract.audio import extract_audio, probe_duration
+from mkb.extract.captions import transcript_from_captions
+from mkb.extract.prompts import prompt_sha
+from mkb.extract.summarize import summarize
+from mkb.extract.vision import observe_frames
+from mkb.fsutil import Workspace, fingerprint, sha256_file
+from mkb.kb.manifest import read_records
+from mkb.kb.render import (
+    render_indexes,
+    render_log_entry,
+    render_manifest,
+    render_note,
+    render_sidecar,
+    timeline_of,
+)
+from mkb.kb.write import KbWriter
+from mkb.lanes import Lanes
+from mkb.llm.localserver import LocalServer
+from mkb.models import (
+    Attribution,
+    Availability,
+    FileChange,
+    FrameObservations,
+    ItemState,
+    KbSnapshot,
+    ManifestRow,
+    MediaBundle,
+    Provenance,
+    RunReport,
+    Sampled,
+    SpeechGate,
+    ToolInfo,
+    Transcript,
+    Usage,
+    VideoRecord,
+    VideoSummary,
+)
+from mkb.pacing import Breaker, Pacer
+from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
+from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
+from mkb.state import StateStore
+from mkb.states import Status
+from mkb.types import DataPolicy, Gap, Kind, Lane, LlmRole, utcnow
+
+log = logging.getLogger("mkb.pipeline")
+STAGE_RETRY_WAIT: tuple[float, float] = (5.0, 60.0)  # tenacity jitter (initial, max); tests shrink it
+RETRY_BASE_S: Final = 300.0
+RETRY_CAP_S: Final = 86400.0
+EXTRACTION_STAGES: Final = ("transcribe", "frames", "observe")
+
+
+# ---------------------------------------------------------------- providers (lazy, one per kind)
+
+
+class Providers:
+    """Builds each provider on first use, so a missing Mac extra fails only when its stage runs."""
+
+    def __init__(
+        self, settings: Settings, secrets: Secrets, overrides: Mapping[tuple[Kind, str], str] | None = None
+    ) -> None:
+        self.settings, self.secrets = settings, secrets
+        self.table: dict[tuple[Kind, str], str] = {**PROVIDERS, **(overrides or {})}
+        self._cache: dict[tuple[str, str], Any] = {}
+
+    def _get[P](self, kind: Kind, name: str, proto: type[P], **kw: Any) -> P:
+        key = (kind, name + repr(sorted(kw.items())))
+        if key not in self._cache:
+            self._cache[key] = build(
+                kind, name, self.settings, self.secrets, proto, providers=self.table, **kw
+            )
+        return self._cache[key]
+
+    def collector(self, name: str) -> Collector:
+        return self._get("collector", name, Collector)
+
+    def downloader(self, name: str) -> Downloader:
+        return self._get("downloader", name, Downloader)
+
+    def transcriber(self) -> Transcriber:
+        return self._get("transcriber", "default", Transcriber)
+
+    def llm(self, role: LlmRole) -> Llm:
+        return self._get("llm", "default", Llm, target=self.settings.llm.target(role))
+
+    def search(self) -> SearchIndex:
+        return self._get("search", "default", SearchIndex)
+
+    def wiki(self) -> WikiCompiler:
+        return self._get("wiki", "default", WikiCompiler)
+
+    def fingerprints(self) -> dict[str, str]:
+        """Stage fingerprints from configured identities (not runtime objects), so they are computable
+        without loading models. A change re-runs that stage and everything downstream (§14.2)."""
+        s, llm = self.settings, self.settings.llm
+        model = {"local": llm.local_model, "openrouter": llm.openrouter_model}
+        t = fingerprint(
+            "transcribe",
+            self.table[("transcriber", "default")],
+            stt_mod.PARAKEET,
+            stt_mod.WHISPER,
+            stt_mod.MIN_LOGPROB,
+            vad_mod.VERSION,
+            vad_mod.THRESHOLD,
+            vad_mod.MIN_SPEECH_S,
+        )
+        f = fingerprint("frames", frames_mod.VERSION)
+        o = fingerprint(
+            "observe",
+            self.table[("llm", "default")],
+            llm.vision,
+            model[llm.vision],
+            prompt_sha("observe_system.md.j2", "observe_user.md.j2"),
+            f,
+        )
+        sm = fingerprint(
+            "summary",
+            self.table[("llm", "default")],
+            llm.summary,
+            model[llm.summary],
+            prompt_sha("summary_system.md.j2", "summary_user.md.j2"),
+            t,
+            o,
+        )
+        del s
+        return {"transcribe": t, "frames": f, "observe": o, "summary": sm}
+
+
+# ---------------------------------------------------------------- outcomes
+
+
+@dataclass(frozen=True, slots=True)
+class Done:
+    record: VideoRecord
+    adopted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Failed:
+    error: ItemError
+
+
+type Outcome = Done | Failed
+
+
+@dataclass
+class Tally:
+    usage_usd: float = 0.0
+    breaker_tripped: bool = False
+    budget_exceeded: bool = False
+    interrupted: bool = False
+    outcomes: Counter[str] = field(default_factory=Counter[str])
+    media_peak: int = 0
+    media_now: int = 0
+
+
+# ---------------------------------------------------------------- the run
+
+
+class Run:
+    def __init__(
+        self,
+        kb: str,
+        settings: Settings,
+        providers: Providers,
+        store: StateStore,
+        run_id: str,
+        now: datetime,
+        lanes: Lanes | None = None,
+    ) -> None:
+        self.kb, self.settings, self.p, self.store, self.run_id, self.now = (
+            kb,
+            settings,
+            providers,
+            store,
+            run_id,
+            now,
+        )
+        self.kb_dir = settings.kb_dir(kb)
+        self.writer = KbWriter(self.kb_dir, now)
+        self.lanes = lanes or Lanes()
+        self.pacer = Pacer(settings.ratelimit.download_gap_s)
+        self.breaker = Breaker(settings.ratelimit.breaker_threshold)
+        self.fps = providers.fingerprints()
+        self.tally = Tally()
+        self._vad: vad_mod.SpeechGater | None = None
+        self.changed: list[str] = []
+
+    # ------------------------------------------------------------ collect
+    def collect(self, only_source: str | None = None) -> int:
+        new_total = 0
+        for src in self.settings.kb(self.kb).sources:
+            if only_source and src.id != only_source:
+                continue
+            collector = self.p.collector(COLLECTOR_FOR[src.kind])
+            known, cursor = self.store.load_cursor(self.kb, src.id, 1)
+            cursor = cursor if known else None
+            while True:
+                try:
+                    page = collector.discover(self.kb, src, cursor)
+                except ItemError as e:
+                    self.store.event(
+                        self.run_id, self.kb, "error", f"collect {src.id}: {e}", error=e.error_class
+                    )
+                    log.warning("collect %s failed: %s", src.id, e)
+                    break
+                new, _ = self.store.upsert_discovered(self.kb, page.items)
+                new_total += new
+                self.store.save_cursor(self.kb, src.id, 1, page.next_cursor)
+                if page.next_cursor is None:
+                    break
+                cursor = page.next_cursor
+        return new_total
+
+    # ------------------------------------------------------------ process
+    async def process(self, limit: int) -> None:
+        tokens = asyncio.Semaphore(self.lanes.cfg.media_tokens)
+
+        async def guarded(item: ItemState) -> None:
+            try:
+                outcome = await self.process_one(item)
+            except ItemError as e:
+                outcome = Failed(e)
+            except (BreakerOpen, BudgetExceeded, ConfigError, PolicyError, ProviderUnavailable):
+                raise  # run-level: stop the whole run
+            except Exception as e:  # anything an adapter let escape: classify, never crash the run
+                log.exception("unexpected error on %s", item.key)
+                outcome = Failed(classify(e))
+            finally:
+                tokens.release()
+            self.commit(item, outcome)
+
+        try:
+            async with asyncio.TaskGroup() as tg:
+                for item in self.store.next_batch(self.kb, limit=limit, now=utcnow()):
+                    await tokens.acquire()
+                    self.breaker.check()
+                    if self.tally.budget_exceeded:
+                        raise BudgetExceeded(
+                            f"llm.max_usd_per_run ${self.settings.llm.max_usd_per_run} reached"
+                        )
+                    claimed = self.store.transition(item, Status.PROCESSING)
+                    tg.create_task(guarded(claimed))
+        except* BreakerOpen:
+            self.tally.breaker_tripped = True
+        except* BudgetExceeded:
+            self.tally.budget_exceeded = True
+        finally:
+            self.store.recover(self.settings.project.tmp_dir)
+
+    def commit(self, item: ItemState, outcome: Outcome) -> None:
+        """Loop thread: the single writer of state."""
+        match outcome:
+            case Done(record=rec):
+                sha = self._write_record(rec)
+                self.store.transition(
+                    item,
+                    Status.DONE,
+                    gaps=rec.gaps(),
+                    note_path=rec.note_relpath(),
+                    content_sha256=sha,
+                    error_class=None,
+                    last_error=None,
+                    attempts=0,
+                )
+                self.store.record_fingerprints(self.kb, item.key, rec.provenance.fingerprints)
+                self.tally.outcomes["adopted" if outcome.adopted else "done"] += 1
+            case Failed(error=err):
+                pol = POLICY[err.error_class]
+                self.store.event(self.run_id, self.kb, "error", str(err), key=item.key, error=err.error_class)
+                attempts = item.attempts + 1
+                if pol.gone:
+                    self._mark_gone(item, str(err))
+                    self.store.transition(
+                        item,
+                        Status.GONE,
+                        error_class=err.error_class,
+                        last_error=str(err)[:500],
+                        attempts=attempts,
+                    )
+                elif pol.item_retry and attempts < self.settings.ratelimit.max_attempts:
+                    delay = min(RETRY_BASE_S * 2 ** (attempts - 1), RETRY_CAP_S) * random.uniform(0.8, 1.2)
+                    self.store.transition(
+                        item,
+                        Status.RETRY,
+                        error_class=err.error_class,
+                        last_error=str(err)[:500],
+                        attempts=attempts,
+                        next_attempt_at=utcnow() + timedelta(seconds=delay),
+                    )
+                else:
+                    self.store.transition(
+                        item,
+                        Status.DEAD,
+                        error_class=err.error_class,
+                        last_error=str(err)[:500],
+                        attempts=attempts,
+                    )
+                self.tally.outcomes[err.error_class.value] += 1
+
+    def _write_record(self, rec: VideoRecord) -> str:
+        note = render_note(rec, self.kb)
+        report = self.writer.apply([note, render_sidecar(rec)])
+        self.changed += report.written
+        return sha256_file(self.kb_dir / rec.note_relpath())
+
+    def _mark_gone(self, item: ItemState, reason: str) -> None:
+        side = self._sidecar(item, self.kb_dir)
+        if side is None:
+            return
+        rec = VideoRecord.model_validate_json(side.read_text())
+        gone = Availability(status="gone", checked_at=self.now, reason=reason[:200])
+        rec = rec.model_copy(
+            update={"attribution": rec.attribution.model_copy(update={"availability": gone})}
+        )
+        self._write_record(rec.roundtrip())
+
+    # ------------------------------------------------------------ one video
+    def _sidecar(self, item: ItemState, kb_dir: Path) -> Path | None:
+        return next(iter(sorted((kb_dir / "videos").glob(f"*/{item.discovered.video_id}.json"))), None)
+
+    def _find_sidecar(self, item: ItemState) -> VideoRecord | None:
+        dirs = [self.kb_dir, *sorted(d for d in self.settings.project.kbs_dir.glob("*") if d != self.kb_dir)]
+        for d in dirs:
+            side = self._sidecar(item, d)
+            if side is not None:
+                try:
+                    return VideoRecord.model_validate_json(side.read_text())
+                except ValueError:
+                    continue
+        return None
+
+    def _attribution(self, item: ItemState, base: Attribution | None, meta: Any) -> Attribution:
+        refs = self.store.refs(self.kb, item.key) or (item.discovered.ref,)
+        if base is not None:
+            avail = base.availability
+            if avail.status != "available":
+                avail = Availability(status="available", checked_at=self.now)
+            return base.model_copy(update={"collections": refs, "availability": avail})
+        d = item.discovered
+        return Attribution(
+            platform=d.platform,
+            video_id=d.video_id,
+            canonical_url=d.url,
+            creator=meta.creator,
+            posted_at=meta.posted_at,
+            collected_at=self.now,
+            collections=refs,
+            availability=Availability(status="available", checked_at=self.now),
+        )
+
+    async def process_one(self, item: ItemState) -> Outcome:
+        prior = self._find_sidecar(item)
+        if prior is not None and all(
+            prior.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES
+        ):
+            if prior.provenance.fingerprints.get("summary") == self.fps["summary"] and not prior.gaps():
+                rec = prior.model_copy(
+                    update={"attribution": self._attribution(item, prior.attribution, prior.meta)}
+                )
+                return Done(rec.roundtrip(), adopted=True)
+            if Gap.VISUAL not in prior.gaps() and Gap.TRANSCRIPT not in prior.gaps():
+                return Done(await self._resummarize(item, prior), adopted=True)  # no download needed
+        reuse = (
+            prior
+            if prior is not None
+            and prior.provenance.fingerprints.get("transcribe") == self.fps["transcribe"]
+            and Gap.TRANSCRIPT not in prior.gaps()
+            else None
+        )
+        with Workspace.create(self.settings.project.tmp_dir, self.run_id, item.key) as ws:
+            self.tally.media_now += 1
+            self.tally.media_peak = max(self.tally.media_peak, self.tally.media_now)
+            try:
+                return Done(await self._extract(item, ws, prior, reuse), adopted=False)
+            finally:
+                self.tally.media_now -= 1
+
+    async def _download(self, item: ItemState, ws: Workspace) -> MediaBundle:
+        d = item.discovered
+        dl = next((x for x in (self.p.downloader(n) for n in DOWNLOADER_ORDER) if x.can_fetch(d)), None)
+        if dl is None:
+            dl = self.p.downloader("ytdlp")
+        local = dl.name == "local-file"
+        try:
+            if local:
+                media = await self.lanes.run(Lane.IO, dl.fetch, d, ws)
+            else:
+                async with self.pacer:
+                    try:
+                        media = await self.lanes.run(Lane.IO, _retrying(dl.fetch), d, ws)
+                    except ExtractorBroken:
+                        fb = self.p.downloader(FALLBACK_DOWNLOADER)
+                        if fb is dl:
+                            raise
+                        media = await self.lanes.run(Lane.IO, fb.fetch, d, ws)
+                self.breaker.ok()
+        except (RateLimited, Blocked):
+            self.breaker.fail()  # raises BreakerOpen at the threshold; the item then returns to pending
+            raise
+        if media.info.duration_s is None and media.video is not None:
+            dur = await self.lanes.run(Lane.CPU, probe_duration, media.video)
+            media = media.model_copy(update={"info": media.info.model_copy(update={"duration_s": dur})})
+        if media.images and media.info.duration_s is None:
+            media = media.model_copy(
+                update={"info": media.info.model_copy(update={"duration_s": float(len(media.images))})}
+            )
+        return media
+
+    def vad(self) -> vad_mod.SpeechGater:
+        if self._vad is None:
+            self._vad = vad_mod.SpeechGater()
+        return self._vad
+
+    async def _transcribe(
+        self, media: MediaBundle, audio: Path | None, gate: SpeechGate, reuse: VideoRecord | None
+    ) -> tuple[Transcript, ToolInfo | None]:
+        if reuse is not None:
+            return reuse.transcript, reuse.provenance.tools.get("transcribe")
+        caps = transcript_from_captions(media.captions, media.info.language_hint)
+        if caps is not None:
+            segs = stt_mod.filter_segments(
+                caps.segments, SpeechGate(speech_s=0, windows=(), has_speech=True), media.info.duration_s
+            )
+            return caps.model_copy(update={"segments": segs, "speech_s": gate.speech_s}), ToolInfo(
+                name="tiktok-captions", version=media.tool
+            )
+        if audio is None:
+            return Transcript(source="none", skipped_reason="no_audio"), None
+        if not gate.has_speech:
+            return Transcript(source="none", skipped_reason="no_speech", speech_s=gate.speech_s), None
+        tr = self.p.transcriber()
+        t = await self.lanes.run(tr.lane, _retrying(tr.transcribe), audio, gate, media.info.language_hint)
+        segs = stt_mod.filter_segments(t.segments, gate, media.info.duration_s)
+        return t.model_copy(update={"segments": segs, "speech_s": gate.speech_s}), ToolInfo(
+            name=tr.name, version=tr.version(), data_policy=tr.data_policy
+        )
+
+    def _check_budget(self) -> None:
+        """Before every paid call: an over-budget run stops; in-flight items return to pending."""
+        if self.tally.budget_exceeded:
+            raise BudgetExceeded(f"llm.max_usd_per_run ${self.settings.llm.max_usd_per_run} reached")
+
+    def _spend(self, usage: Usage) -> None:
+        self.tally.usage_usd += usage.cost_usd or 0.0
+        if self.tally.usage_usd >= self.settings.llm.max_usd_per_run > 0:
+            self.tally.budget_exceeded = True
+
+    async def _observe(
+        self, sampled: Sampled, media: MediaBundle
+    ) -> tuple[FrameObservations | None, ToolInfo | None]:
+        if not sampled.frames:
+            return None, None
+        self._check_budget()
+        llm = self.p.llm("vision")
+        try:
+            obs, usage = await self.lanes.run(
+                llm.lane, _retrying(observe_frames), llm, sampled.frames, media.info
+            )
+        except ItemError as e:
+            log.warning("observe failed (%s): %s", type(e).__name__, e)
+            return None, None
+        self._spend(usage)
+        return obs, ToolInfo(name=llm.endpoint, version=llm.version(), data_policy=llm.data_policy)
+
+    async def _summary(self, rec: VideoRecord) -> tuple[VideoSummary | None, ToolInfo | None]:
+        tl = timeline_of(rec)
+        if not tl.events:
+            return None, None
+        self._check_budget()
+        llm = self.p.llm("summary")
+        try:
+            done = await self.lanes.run(llm.lane, _retrying(summarize), llm, rec.meta, rec.transcript, tl)
+        except ItemError as e:
+            log.warning("summary failed (%s): %s", type(e).__name__, e)
+            return None, None
+        self._spend(done.usage)
+        return done.value, ToolInfo(name=llm.endpoint, version=llm.version(), data_policy=llm.data_policy)
+
+    def _with_summary(
+        self, rec: VideoRecord, summary: VideoSummary | None, tool: ToolInfo | None
+    ) -> VideoRecord:
+        gaps = set(rec.provenance.gaps) - {Gap.SUMMARY}
+        tl_has_content = bool(timeline_of(rec).events)
+        if summary is None and tl_has_content:
+            gaps.add(Gap.SUMMARY)
+        tools = dict(rec.provenance.tools)
+        if tool is not None:
+            tools["summary"] = tool
+        fps = {**rec.provenance.fingerprints, "summary": self.fps["summary"]}
+        prov = rec.provenance.model_copy(
+            update={"gaps": tuple(sorted(gaps)), "tools": tools, "fingerprints": fps, "run_id": self.run_id}
+        )
+        return rec.model_copy(update={"summary": summary, "provenance": prov}).roundtrip()
+
+    async def _resummarize(self, item: ItemState, prior: VideoRecord) -> VideoRecord:
+        rec = prior.model_copy(update={"attribution": self._attribution(item, prior.attribution, prior.meta)})
+        summary, tool = await self._summary(rec)
+        return self._with_summary(rec, summary, tool)
+
+    async def _extract(
+        self, item: ItemState, ws: Workspace, prior: VideoRecord | None, reuse: VideoRecord | None
+    ) -> VideoRecord:
+        media = await self._download(item, ws)
+        audio = await self.lanes.run(Lane.CPU, extract_audio, media, ws)
+        gate = await self.lanes.run(Lane.CPU, self.vad().gate, audio)
+        frames_task = asyncio.create_task(self.lanes.run(Lane.CPU, frames_mod.sample_frames, media, ws))
+        try:
+            transcript, stt_tool = await self._transcribe(media, audio, gate, reuse)
+            sampled = await frames_task
+        finally:
+            if not frames_task.done():
+                frames_task.cancel()
+        obs, obs_tool = await self._observe(sampled, media)
+        gaps: set[Gap] = set()
+        if sampled.frames and obs is None:
+            gaps.add(Gap.VISUAL)
+        tools: dict[str, ToolInfo] = {
+            "downloader": ToolInfo(name=media.tool.split("/")[0], version=media.tool),
+            "vad": ToolInfo(name="silero-onnx", version=self.vad().version()),
+            "frames": ToolInfo(name="scenedetect", version=frames_mod.VERSION),
+        }
+        if stt_tool:
+            tools["transcribe"] = stt_tool
+        if obs_tool:
+            tools["observe"] = obs_tool
+        fps = {k: v for k, v in self.fps.items() if k != "summary"}
+        if Gap.VISUAL in gaps:
+            fps.pop("observe")
+        base = prior.attribution if prior is not None else None
+        rec = VideoRecord(
+            key=item.key,
+            attribution=self._attribution(item, base, media.info),
+            meta=media.info,
+            transcript=transcript,
+            frames=sampled.frames,
+            scenes=sampled.scenes,
+            observations=obs,
+            provenance=Provenance(
+                mkb_version=__version__,
+                run_id=self.run_id,
+                tools=tools,
+                fingerprints=fps,
+                gaps=tuple(sorted(gaps)),
+            ),
+        ).roundtrip()
+        summary, sum_tool = await self._summary(rec)
+        return self._with_summary(rec, summary, sum_tool)
+
+    # ------------------------------------------------------------ finalize
+    def snapshot(self) -> KbSnapshot:
+        cfg = self.settings.kb(self.kb)
+        recs = read_records(self.kb_dir) if (self.kb_dir / "videos").exists() else []
+        statuses = {i.key: i.status for i in self.store.items(self.kb)}
+        return KbSnapshot(
+            name=self.kb,
+            title=cfg.title,
+            description=cfg.description,
+            source_ids=tuple(s.id for s in cfg.sources),
+            records=tuple(recs),
+            statuses=statuses,
+        )
+
+    def finalize(self, *, wiki_llm: bool) -> KbSnapshot:
+        snap = self.snapshot()
+        rows = [
+            ManifestRow.project(
+                r, snap.statuses.get(r.key, Status.DONE), sha256_file(self.kb_dir / r.note_relpath())
+            )
+            for r in snap.records
+        ]
+        changes: list[FileChange] = [render_manifest(rows), *render_indexes(snap, self.settings.config_sha())]
+        wiki = self.p.wiki()
+        llm = self.p.llm("wiki") if wiki_llm and snap.records else None
+        changes += wiki.compile(snap, self.kb_dir, llm)
+        self.changed += self.writer.apply(changes).written
+        return snap
+
+
+def _retrying[**P, T](fn: Callable[P, T]) -> Callable[P, T]:
+    """In-stage retries for transient classes only (never RateLimited/Blocked)."""
+    lo, hi = STAGE_RETRY_WAIT
+    return tenacity.retry(
+        retry=tenacity.retry_if_exception_type((NetworkError, ModelError)),
+        stop=tenacity.stop_after_attempt(3),
+        reraise=True,
+        wait=tenacity.wait_exponential_jitter(multiplier=lo, max=hi),
+    )(fn)
+
+
+# ---------------------------------------------------------------- sync entry point
+
+
+@dataclass(frozen=True, slots=True)
+class RunOptions:
+    collect: bool = True
+    process: bool = True
+    wiki: bool = True
+    wiki_llm: bool = True
+    index: bool = True
+    embed: bool = True
+    limit: int | None = None
+    source: str | None = None
+    command: str = "run"
+
+
+def run_kb(
+    kb: str,
+    settings: Settings,
+    secrets: Secrets,
+    opts: RunOptions = RunOptions(),
+    overrides: Mapping[tuple[Kind, str], str] | None = None,
+    lanes: Lanes | None = None,
+) -> RunReport:
+    """Sync entry point used by the CLI and tests: lock, recover, collect, process, finalize, index, log."""
+    settings.kb(kb)  # ConfigError early for an unknown KB
+    store = StateStore(settings.project.state_dir / "mkb.db")
+    t0 = time.monotonic()
+    providers = Providers(settings, secrets, overrides)
+    try:
+        with store.writer_lock():
+            store.recover(settings.project.tmp_dir)
+            run_id = store.begin_run(kb, opts.command)
+            run = Run(kb, settings, providers, store, run_id, utcnow(), lanes)
+            discovered = run.collect(opts.source) if opts.collect else 0
+            with contextlib.ExitStack() as stack:
+                if (opts.process or opts.wiki) and _needs_local_server(settings, providers):
+                    stack.enter_context(
+                        LocalServer(settings.llm.local_model, settings.project.state_dir / "logs")
+                    )
+                _process_and_finalize(run, opts, secrets)
+            index_ok = True
+            if opts.index:
+                try:
+                    run.p.search().sync(kb, run.kb_dir, settings.kb(kb).description, embed=opts.embed)
+                except Exception as e:  # search is rebuildable; never lose a run's results over it
+                    index_ok = False
+                    store.event(run_id, kb, "warning", f"index failed: {e}")
+                    log.warning("qmd index failed: %s", e)
+            report = RunReport(
+                run_id=run_id,
+                kb=kb,
+                command=opts.command,
+                counts=store.counts(kb),
+                discovered=discovered,
+                breaker_tripped=run.tally.breaker_tripped,
+                budget_exceeded=run.tally.budget_exceeded,
+                interrupted=run.tally.interrupted,
+                duration_s=time.monotonic() - t0,
+                changed_files=len(set(run.changed)),
+                cost_usd=round(run.tally.usage_usd, 4),
+                finished_at=utcnow(),
+            )
+            if report.changed_files:
+                run.writer.append_log(report.finished_at.date().isoformat(), render_log_entry(report))
+            store.end_run(report)
+            if not index_ok:
+                log.warning("run finished; search index is stale (mkb index %s)", kb)
+            return report
+    finally:
+        store.close()
+
+
+def _process_and_finalize(run: Run, opts: RunOptions, secrets: Secrets) -> None:
+    settings, providers = run.settings, run.p
+    if opts.process:
+        for role in ("vision", "summary"):  # preflight: config, key and policy errors surface now
+            providers.llm(role)
+        try:
+            asyncio.run(run.process(opts.limit or settings.ratelimit.max_downloads_per_run))
+        except KeyboardInterrupt:
+            run.tally.interrupted = True
+        finally:
+            run.lanes.shutdown(wait=True)
+            run.store.recover(settings.project.tmp_dir)
+    if opts.wiki or opts.process:
+        run.finalize(wiki_llm=opts.wiki and opts.wiki_llm and _llm_ok(settings, secrets, providers))
+
+
+def _needs_local_server(settings: Settings, providers: Providers) -> bool:
+    real = providers.table[("llm", "default")] == PROVIDERS[("llm", "default")]
+    return real and "local" in (settings.llm.vision, settings.llm.summary, settings.llm.wiki)
+
+
+def _llm_ok(settings: Settings, secrets: Secrets, providers: Providers) -> bool:
+    """Wiki synthesis is optional: skip it (deterministic pages still compile) when its LLM is unusable."""
+    try:
+        providers.llm("wiki")
+        return True
+    except Exception as e:
+        log.info("wiki synthesis skipped: %s", e)
+        return False
+
+
+def render_all(kb: str, settings: Settings) -> int:
+    """`mkb render`: re-render every note from sidecars (no network, no models)."""
+    kb_dir = settings.kb_dir(kb)
+    writer = KbWriter(kb_dir, utcnow())
+    recs = read_records(kb_dir)
+    report = writer.apply([c for r in recs for c in (render_note(r, kb), render_sidecar(r))])
+    return len(report.written)
+
+
+def stale(
+    kb: str, settings: Settings, secrets: Secrets, overrides: Mapping[tuple[Kind, str], str] | None = None
+) -> dict[str, list[str]]:
+    """`mkb stale`: keys per stage whose stored fingerprint differs from the current config."""
+    fps = Providers(settings, secrets, overrides).fingerprints()
+    out: dict[str, list[str]] = {s: [] for s in fps}
+    for rec in read_records(settings.kb_dir(kb)):
+        for stage, fp in fps.items():
+            have = rec.provenance.fingerprints.get(stage)
+            if have is not None and have != fp:
+                out[stage].append(rec.key)
+    return out
+
+
+def requeue(
+    kb: str,
+    settings: Settings,
+    *,
+    statuses: Sequence[Status],
+    gaps_only: bool = False,
+    keys: Sequence[str] | None = None,
+) -> int:
+    store = StateStore(settings.project.state_dir / "mkb.db")
+    try:
+        with store.writer_lock():
+            n = 0
+            for item in store.items(kb, statuses):
+                if keys is not None and item.key not in keys:
+                    continue
+                if gaps_only and not item.gaps:
+                    continue
+                store.transition(item, Status.PENDING, next_attempt_at=None)
+                n += 1
+            return n
+    finally:
+        store.close()
+
+
+def rebuild_state(kb: str, settings: Settings) -> int:
+    """`mkb state rebuild`: restore done rows from committed sidecars on a fresh machine."""
+    from mkb.models import CollectionRef, Discovered
+
+    store = StateStore(settings.project.state_dir / "mkb.db")
+    n = 0
+    try:
+        with store.writer_lock():
+            for rec in read_records(settings.kb_dir(kb)):
+                a = rec.attribution
+                for ref in a.collections:
+                    d = Discovered(
+                        key=rec.key,
+                        platform=a.platform,
+                        video_id=a.video_id,
+                        url=a.canonical_url,
+                        kind=rec.meta.kind,
+                        creator=a.creator,
+                        posted_at=a.posted_at,
+                        caption=rec.meta.caption,
+                        hashtags=rec.meta.hashtags,
+                        stats=rec.meta.stats,
+                        ref=CollectionRef.model_validate(ref.model_dump()),
+                    )
+                    store.upsert_discovered(kb, [d])
+                item = store.get(kb, rec.key)
+                if item is not None and item.status is Status.PENDING:
+                    to = Status.GONE if a.availability.status == "gone" else Status.DONE
+                    store.transition(
+                        store.transition(item, Status.PROCESSING),
+                        to,
+                        gaps=rec.gaps(),
+                        note_path=rec.note_relpath(),
+                        content_sha256=sha256_file(settings.kb_dir(kb) / rec.note_relpath()),
+                    )
+                    store.record_fingerprints(kb, rec.key, rec.provenance.fingerprints)
+                    n += 1
+            return n
+    finally:
+        store.close()
+
+
+def refresh_stats(
+    kb: str, settings: Settings, secrets: Secrets, overrides: Mapping[tuple[Kind, str], str] | None = None
+) -> int:
+    """`mkb refresh-stats`: re-list sources (metadata only, no downloads) and update counts in notes."""
+    providers = Providers(settings, secrets, overrides)
+    fresh: dict[str, Any] = {}
+    for src in settings.kb(kb).sources:
+        cursor = None
+        while True:
+            page = providers.collector(COLLECTOR_FOR[src.kind]).discover(kb, src, cursor)
+            fresh |= {d.key: d.stats for d in page.items}
+            if (cursor := page.next_cursor) is None:
+                break
+    kb_dir = settings.kb_dir(kb)
+    changes: list[FileChange] = []
+    for rec in read_records(kb_dir):
+        stats = fresh.get(rec.key)
+        if stats is not None and stats != rec.meta.stats:
+            new = rec.model_copy(update={"meta": rec.meta.model_copy(update={"stats": stats})}).roundtrip()
+            changes += [render_note(new, kb), render_sidecar(new)]
+    return len(KbWriter(kb_dir, utcnow()).apply(changes).written)
+
+
+__all__ = [
+    "DataPolicy",
+    "ErrorClass",
+    "Providers",
+    "Run",
+    "RunOptions",
+    "rebuild_state",
+    "render_all",
+    "requeue",
+    "run_kb",
+    "stale",
+]
