@@ -1,0 +1,81 @@
+"""Video download through the yt-dlp Python API: one reused YoutubeDL on the IO lane thread."""
+
+from __future__ import annotations
+
+import importlib.metadata
+from pathlib import Path
+from typing import Any, ClassVar
+
+import yt_dlp
+
+from mkb.config import Secrets, Settings
+from mkb.errors import ExtractorBroken, ItemError, classify
+from mkb.fsutil import Workspace
+from mkb.models import CaptionTrack, Discovered, MediaBundle, VideoMeta
+from mkb.net import ytdlp_params
+from mkb.types import DataPolicy, Lane, utcnow
+
+
+def caption_tracks(info: dict[str, Any]) -> tuple[CaptionTrack, ...]:
+    """Pure: yt-dlp `requested_subtitles` -> caption tracks on disk."""
+    auto = set((info.get("automatic_captions") or {}).keys())
+    out: list[CaptionTrack] = []
+    for lang, sub in sorted((info.get("requested_subtitles") or {}).items()):
+        path = sub.get("filepath") if isinstance(sub, dict) else None
+        code = str(lang).split("-")[0].lower()
+        if path and Path(path).exists() and code.isalpha() and 2 <= len(code) <= 3:
+            out.append(CaptionTrack(lang=code, kind="auto" if lang in auto else "creator", path=Path(path)))
+    return tuple(out)
+
+
+class YtDlpDownloader:
+    name: ClassVar[str] = "yt-dlp"
+    lane: ClassVar[Lane] = Lane.IO
+    data_policy: ClassVar[DataPolicy] = DataPolicy.LOCAL
+
+    def __init__(self, settings: Settings, secrets: Secrets) -> None:
+        self._params: dict[str, Any] = {
+            **ytdlp_params(settings),
+            "format": "b[height<=1080][vcodec!=none]/bv*[height<=1080]+ba/b",
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+            "subtitleslangs": ["all", "-live_chat"],
+            "subtitlesformat": "vtt/srt/best",
+            "overwrites": True,
+            "max_filesize": 500 * 1024 * 1024,
+        }
+        self._ydl: yt_dlp.YoutubeDL | None = None
+
+    def version(self) -> str:
+        return f"yt-dlp/{importlib.metadata.version('yt-dlp')}"
+
+    def can_fetch(self, item: Discovered) -> bool:
+        return item.kind == "video" and item.local_path is None
+
+    def fetch(self, item: Discovered, ws: Workspace) -> MediaBundle:
+        if self._ydl is None:  # created on the IO thread on first use, then reused
+            self._ydl = yt_dlp.YoutubeDL(self._params)  # pyright: ignore[reportArgumentType]
+        ydl = self._ydl
+        ydl.params["outtmpl"] = {
+            "default": str(ws.path / "video.%(ext)s"),
+            "subtitle": str(ws.path / "subs.%(ext)s"),
+        }
+        ydl.params["paths"] = {"home": str(ws.path)}
+        try:
+            info = ydl.extract_info(str(item.url), download=True)
+        except Exception as e:
+            raise classify(e) from e
+        if not info:
+            raise ExtractorBroken("yt-dlp returned no info")
+        info_d: dict[str, Any] = dict(info)
+        files = [Path(f["filepath"]) for f in info_d.get("requested_downloads") or [] if f.get("filepath")]
+        video = next((f for f in files if f.exists()), None)
+        if video is None:
+            if info_d.get("_type") == "playlist" or "/photo/" in str(info_d.get("webpage_url", "")):
+                raise ExtractorBroken("photo post: needs gallery-dl")
+            raise ExtractorBroken("yt-dlp finished without a media file")
+        try:
+            meta = VideoMeta.from_info(info_d, item, utcnow())
+        except ValueError as e:
+            raise ItemError(f"unexpected yt-dlp info: {e}") from e
+        return MediaBundle(video=video, info=meta, captions=caption_tracks(info_d), tool=self.version())
