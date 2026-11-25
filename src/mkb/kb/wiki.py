@@ -19,7 +19,7 @@ from mkb.kb.render import GENERATED_AT, source_id, title_of, topic_slug
 from mkb.kb.timeline import mmss
 from mkb.kb.write import merge_regions
 from mkb.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
-from mkb.paths import NOTES
+from mkb.paths import NOTES, note_folder
 from mkb.protocols import Llm
 from mkb.types import DataPolicy, Lane
 
@@ -118,7 +118,8 @@ class MkbCompiler:
         by_topic: dict[str, list[VideoRecord]] = defaultdict(list)
         names: dict[str, Counter[str]] = defaultdict(Counter)
         for r in kb.records:
-            by_creator[r.attribution.creator.slug].append(r)
+            c = r.attribution.creator
+            by_creator[note_folder(c.handle, c.platform_user_id)].append(r)
         for r in recs:
             for t in r.summary.topics if r.summary else ():
                 if r not in by_topic[topic_slug(t)]:
@@ -126,12 +127,18 @@ class MkbCompiler:
                 names[topic_slug(t)][t] += 1
         topics = {k: v for k, v in by_topic.items() if len(v) >= MIN_TOPIC_VIDEOS}
         changes: list[FileChange] = []
-        for slug, members in sorted(by_creator.items()):
+        for folder, members in sorted(by_creator.items()):
             c = members[0].attribution.creator
-            extra = {"members": len(members), "handle": c.handle, "profile_url": c.profile_url}
+            extra = {
+                "members": len(members),
+                "handle": c.handle,
+                "profile_url": c.profile_url,
+                "platform_user_id": c.platform_user_id,
+            }
             head = _page("Creator", c.handle, f"Videos by {c.handle} in this KB.", members, "../..", extra)
-            body = _auto(f"## Videos ({len(members)})\n\n{_table(members, '..')}")
-            changes.append(self._merge(kb_dir, f"wiki/creators/{slug}.md", head + body))
+            notes_link = f"Notes: [{folder}/](../../{NOTES}/{folder}/index.md)"
+            body = _auto(f"{notes_link}\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
+            changes.append(self._merge(kb_dir, f"wiki/creators/{folder}.md", head + body))
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
         changes += self._indexes(kb, kb_dir, by_creator, topics, names)

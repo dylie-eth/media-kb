@@ -1,0 +1,6 @@
+# {{ handle }}
+
+{{ rows|length }} note{% if rows|length != 1 %}s{% endif %} in this knowledgebase.
+
+{% for r in rows %}* [{{ r.title }}]({{ r.stem }}.md){% if r.gone %} (unavailable){% endif %}
+{% endfor %}

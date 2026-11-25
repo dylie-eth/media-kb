@@ -19,7 +19,7 @@ flowchart LR
   skip --> tl
   vis --> tl
   tl --> sum[summary]
-  sum --> notes["notes/YYYY/id.md"]
+  sum --> notes["notes/handle/id.md"]
   notes --> wiki[wiki]
   notes --> man[manifest.jsonl]
   wiki --> qmd[qmd index]
@@ -96,7 +96,7 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 
 ## Knowledgebase layout
 
-Each KB is an OKF v0.3 bundle under `kbs/<kb>/`. Notes are grouped by posted year, not by creator handle, because a handle can change and the year (from `posted_at`, or the TikTok id) cannot. Sidecars sit next to their notes. qmd filters by creator through frontmatter.
+Each KB is an OKF v0.3 bundle under `kbs/<kb>/`. Notes are grouped by creator handle (`notes/<handle>/<id>.md`). Sidecars sit next to their notes. A handle change renames that folder; creators are keyed by the stable TikTok author id, so links and human wiki text stay valid.
 
 ```
 kbs/<kb>/
@@ -104,17 +104,18 @@ kbs/<kb>/
   log.md                   # OKF update log
   manifest.jsonl           # one row per video; used by mkb sql
   notes/
-    index.md               # all notes, grouped by month
-    YYYY/<id>.md           # the note
-    YYYY/<id>.json         # sidecar (facts used to regenerate the note)
+    index.md               # all notes, grouped by creator, with counts
+    <handle>/index.md
+    <handle>/<id>.md       # the note
+    <handle>/<id>.json     # sidecar (facts used to regenerate the note)
   wiki/
     index.md
     topics/<slug>.md       # plus topics/index.md
-    creators/<slug>.md     # plus creators/index.md
+    creators/<handle>.md   # plus creators/index.md; links to notes/<handle>/
     syntheses/             # saved answers you or the ask skill write
 ```
 
-The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. A leftover `videos/` folder is renamed to `notes/` on the next `mkb` command that touches the bundle.
+The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. A leftover `videos/` or `notes/YYYY/` layout is migrated on the next `mkb` command that touches the bundle. If there is no handle, the folder is the author id, or `_unknown`.
 
 ## Secrets and privacy
 

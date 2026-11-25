@@ -1,9 +1,9 @@
 # Notes
 
-{% for month, rows in months %}
-## {{ month }}
+{% for folder, rows in groups %}
+## [{{ rows[0].handle }}]({{ folder }}/index.md) ({{ rows|length }})
 
-{% for r in rows %}* [{{ r.title }}]({{ r.path }}) - {{ r.handle }}{% if r.gone %} (unavailable){% endif %}
+{% for r in rows %}* [{{ r.title }}]({{ r.path }}){% if r.gone %} (unavailable){% endif %}
 {% endfor %}
 {%- else %}
 *No notes yet.*

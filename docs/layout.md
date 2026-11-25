@@ -10,8 +10,9 @@ kbs/<kb>/
   log.md                   # OKF update log, newest date first
   manifest.jsonl           # one ManifestRow per video, sorted by video_id
   notes/
-    index.md               # every note, grouped by month
-    YYYY/
+    index.md               # every note, grouped by creator, with counts
+    <handle>/
+      index.md             # that creator's notes
       <video_id>.md        # the note (type: Video)
       <video_id>.json      # sidecar: the VideoRecord used to regenerate the note
   wiki/
@@ -21,21 +22,19 @@ kbs/<kb>/
       <slug>.md            # type: Topic; compiled when 2 or more videos share the topic
     creators/
       index.md
-      <slug>.md            # type: Creator; one page for every creator
+      <handle>.md          # type: Creator; one page per creator, links to notes/<handle>/
     syntheses/
       index.md
       <YYYY-MM-DD>-<slug>.md   # type: Synthesis; written by you or the ask skill
 ```
 
-Year folders do not have their own `index.md`. `notes/index.md` already groups by month.
+The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 
-## Why year, not creator
+## Why creator, not year
 
-Notes are filed under `notes/YYYY/<id>.md`, not `notes/<handle>/`. A creator handle can change. The posted year cannot: it comes from `posted_at`, and if metadata lacks that, from the TikTok id (`id >> 32`). Files are named by the stable video id. qmd already filters by creator through `qmd.metadata.creator`, and `wiki/creators/` groups the same videos for browsing.
+Notes are filed under `notes/<handle>/<id>.md` so a creator's videos sit together. qmd can still filter by date through `qmd.metadata.posted_ym`. `notes/index.md` groups by creator and shows a count for each.
 
-Sidecars sit next to their notes so a note and its facts stay a pair. A separate `meta/` folder would split that pair without helping search (qmd indexes only `*.md`).
-
-`wiki/entities/` is not created yet. `Entity` is an allowed OKF type when a future compiler needs it.
+A handle can change. Creators are keyed by the stable TikTok author id (`platform_user_id` on the sidecar, `creator_id` on the manifest). On a run (or `mkb refresh-stats`), if a collected item has a new handle for that id, `relocate_by_uid` moves `notes/<old>/` to `notes/<new>/`, moves `wiki/creators/<old>.md` so human text survives, and patches the sidecar handle. Notes are then re-rendered so wiki links stay valid. A second run with the same handle is a no-op.
 
 ## qmd and validation
 
@@ -45,4 +44,4 @@ The collection mask is `index.md,notes/**/*.md,wiki/**/*.md`. `log.md` and `mani
 
 ## Migration
 
-Bundles that still have a `videos/` folder are renamed to `notes/` on the next command that reads or writes the bundle (`migrate_videos_dir`). If a qmd collection was added under the old mask, delete `.qmd/` and run `mkb index`.
+Bundles that still have a `videos/` folder are renamed to `notes/`, and any `notes/YYYY/` year folders are unpacked into `notes/<handle>/`, on the next command that reads or writes the bundle (`align_layout`). If a qmd collection was added under an old mask, delete `.qmd/` and run `mkb index`.

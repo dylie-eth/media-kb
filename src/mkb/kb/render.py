@@ -14,7 +14,7 @@ from mkb import __version__
 from mkb.fsutil import dump_yaml
 from mkb.kb.timeline import merge_timeline, mmss
 from mkb.models import FileChange, KbSnapshot, ManifestRow, RunReport, Timeline, VideoRecord
-from mkb.paths import NOTES
+from mkb.paths import NOTES, note_folder
 from mkb.states import Status
 from mkb.types import Gap
 
@@ -246,21 +246,29 @@ def render_indexes(snap: KbSnapshot, config_sha: str, min_topic_videos: int = 2)
         },
     }
     root = f"---\n{dump_yaml(fm)}---\n\n" + _env().get_template("index.md.j2").render(topics=topics)
-    months: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_creator: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in sorted(recs, key=lambda r: (r.attribution.posted_at, r.attribution.video_id), reverse=True):
-        months[r.attribution.posted_at.strftime("%Y-%m")].append(
+        c = r.attribution.creator
+        folder = note_folder(c.handle, c.platform_user_id)
+        by_creator[folder].append(
             {
                 "title": title_of(r),
                 "path": r.note_relpath().removeprefix(f"{NOTES}/"),
-                "handle": r.attribution.creator.handle,
+                "stem": r.attribution.video_id,
+                "handle": c.handle,
                 "gone": r.attribution.availability.status == "gone",
             }
         )
-    vids = _env().get_template("notes_index.md.j2").render(months=sorted(months.items(), reverse=True))
-    return [
+    groups = sorted(by_creator.items(), key=lambda kv: (kv[1][0]["handle"].lower(), kv[0]))
+    notes = _env().get_template("notes_index.md.j2").render(groups=groups)
+    changes = [
         FileChange(path="index.md", content=root.encode(), kind="index"),
-        FileChange(path=f"{NOTES}/index.md", content=vids.encode(), kind="index"),
+        FileChange(path=f"{NOTES}/index.md", content=notes.encode(), kind="index"),
     ]
+    for folder, rows in groups:
+        body = _env().get_template("creator_notes_index.md.j2").render(handle=rows[0]["handle"], rows=rows)
+        changes.append(FileChange(path=f"{NOTES}/{folder}/index.md", content=body.encode(), kind="index"))
+    return changes
 
 
 def render_log_entry(report: RunReport) -> str:

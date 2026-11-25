@@ -76,7 +76,7 @@ from mkb.models import (
     VideoSummary,
 )
 from mkb.pacing import Breaker, Pacer
-from mkb.paths import find_sidecar
+from mkb.paths import find_sidecar, move_note_pair, relocate_by_uid
 from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
 from mkb.state import StateStore
@@ -225,6 +225,8 @@ class Run:
         self.tally = Tally()
         self._vad: vad_mod.SpeechGater | None = None
         self.changed: list[str] = []
+        self.seen_creators: dict[str, str] = {}
+        self._creator_votes: dict[str, Counter[str]] = {}
 
     # ------------------------------------------------------------ collect
     def collect(self, only_source: str | None = None) -> int:
@@ -246,11 +248,31 @@ class Run:
                     break
                 new, _ = self.store.upsert_discovered(self.kb, page.items)
                 new_total += new
+                self._record_creators(page.items)
                 self.store.save_cursor(self.kb, src.id, 1, page.next_cursor)
                 if page.next_cursor is None:
                     break
                 cursor = page.next_cursor
         return new_total
+
+    def _record_creators(self, items: Sequence[Any]) -> None:
+        for d in items:
+            c = getattr(d, "creator", None)
+            if c is None or not c.platform_user_id or not c.handle:
+                continue
+            counts = self._creator_votes.setdefault(c.platform_user_id, Counter())
+            counts[c.handle] += 1
+            self.seen_creators[c.platform_user_id] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[
+                0
+            ][0]
+
+    def _apply_renames(self) -> None:
+        changed = relocate_by_uid(self.kb_dir, self.seen_creators)
+        if not changed:
+            return
+        recs = [r for r in read_records(self.kb_dir) if r.attribution.video_id in set(changed)]
+        written = self.writer.apply([c for r in recs for c in (render_note(r, self.kb), render_sidecar(r))])
+        self.changed += written.written
 
     # ------------------------------------------------------------ process
     async def process(self, limit: int) -> None:
@@ -339,6 +361,10 @@ class Run:
                 self.tally.outcomes[err.error_class.value] += 1
 
     def _write_record(self, rec: VideoRecord) -> str:
+        old = find_sidecar(self.kb_dir, rec.attribution.video_id)
+        dest = self.kb_dir / rec.sidecar_relpath()
+        if old is not None and old.resolve() != dest.resolve():
+            move_note_pair(old, dest)
         note = render_note(rec, self.kb)
         report = self.writer.apply([note, render_sidecar(rec)])
         self.changed += report.written
@@ -602,6 +628,7 @@ class Run:
         )
 
     def finalize(self, *, wiki_llm: bool) -> KbSnapshot:
+        self._apply_renames()
         snap = self.snapshot()
         rows = [
             ManifestRow.project(
@@ -827,20 +854,35 @@ def refresh_stats(
     """`mkb refresh-stats`: re-list sources (metadata only, no downloads) and update counts in notes."""
     providers = Providers(settings, secrets, overrides)
     fresh: dict[str, Any] = {}
+    current: dict[str, str] = {}
     for src in settings.kb(kb).sources:
         cursor = None
         while True:
             page = providers.collector(COLLECTOR_FOR[src.kind]).discover(kb, src, cursor)
-            fresh |= {d.key: d.stats for d in page.items}
+            for d in page.items:
+                fresh[d.key] = d.stats
+                if d.creator and d.creator.platform_user_id and d.creator.handle:
+                    current[d.creator.platform_user_id] = d.creator.handle
             if (cursor := page.next_cursor) is None:
                 break
     kb_dir = settings.kb_dir(kb)
+    renamed = set(relocate_by_uid(kb_dir, current))
     changes: list[FileChange] = []
     for rec in read_records(kb_dir):
         stats = fresh.get(rec.key)
+        c = rec.attribution.creator
+        handle = current.get(c.platform_user_id or "")
+        new_creator = c.model_copy(update={"handle": handle}) if handle and handle != c.handle else c
+        new_meta = rec.meta
         if stats is not None and stats != rec.meta.stats:
-            new = rec.model_copy(update={"meta": rec.meta.model_copy(update={"stats": stats})}).roundtrip()
-            changes += [render_note(new, kb), render_sidecar(new)]
+            new_meta = rec.meta.model_copy(update={"stats": stats})
+        if new_creator is c and new_meta is rec.meta and rec.attribution.video_id not in renamed:
+            continue
+        attr = rec.attribution.model_copy(update={"creator": new_creator})
+        if new_meta.creator != new_creator:
+            new_meta = new_meta.model_copy(update={"creator": new_creator})
+        new = rec.model_copy(update={"attribution": attr, "meta": new_meta}).roundtrip()
+        changes += [render_note(new, kb), render_sidecar(new)]
     return len(KbWriter(kb_dir, utcnow()).apply(changes).written)
 
 

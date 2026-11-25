@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from mkb.paths import note_folder
 from mkb.paths import note_relpath as format_note_relpath
 from mkb.states import Status
 from mkb.types import (
@@ -109,7 +110,7 @@ class Creator(Frozen):
 
     @property
     def slug(self) -> str:
-        return self.handle.removeprefix("@").lower()
+        return note_folder(self.handle, self.platform_user_id)
 
     @property
     def profile_url(self) -> str:
@@ -574,7 +575,11 @@ class VideoRecord(Frozen):
     provenance: Provenance
 
     def note_relpath(self) -> str:
-        return format_note_relpath(self.meta.posted_at.year, self.attribution.video_id)
+        return format_note_relpath(
+            self.attribution.creator.handle,
+            self.attribution.creator.platform_user_id,
+            self.attribution.video_id,
+        )
 
     def sidecar_relpath(self) -> str:
         return self.note_relpath().removesuffix(".md") + ".json"
@@ -595,6 +600,7 @@ class ManifestRow(Frozen):
     video_id: VideoId
     url: HttpUrl
     creator_handle: Handle
+    creator_id: str | None = None
     posted_at: AwareDatetime
     collected_at: AwareDatetime
     sources: tuple[SourceId, ...]
@@ -625,6 +631,7 @@ class ManifestRow(Frozen):
             video_id=a.video_id,
             url=a.canonical_url,
             creator_handle=a.creator.handle,
+            creator_id=a.creator.platform_user_id,
             posted_at=a.posted_at,
             collected_at=a.collected_at,
             sources=tuple(sorted({c.source_id for c in a.collections})),

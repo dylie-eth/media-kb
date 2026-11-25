@@ -126,6 +126,18 @@
       "title": "Creator Handle",
       "type": "string"
     },
+    "creator_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Creator Id"
+    },
     "duration_s": {
       "anyOf": [
         {

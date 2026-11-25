@@ -106,20 +106,103 @@ def test_validate_catches_every_planted_problem(tmp_path: Path) -> None:
     assert "wiki/e.md" in found
 
 
-def test_legacy_videos_dir_renames_to_notes(tmp_path: Path) -> None:
-    from mkb.kb.manifest import read_records
-    from mkb.paths import migrate_videos_dir
-    from tests.records import variants
+def test_slug_safe_folder_falls_back_to_uid_or_unknown() -> None:
+    from mkb.paths import note_folder, slug_safe
 
-    rec = next(iter(variants().values()))
+    assert slug_safe("@Fit.Coach") == "fit.coach"
+    assert slug_safe("!!") == ""
+    assert note_folder("@FitCoach", "123") == "fitcoach"
+    assert note_folder(None, "6890123456789012345") == "6890123456789012345"
+    assert note_folder(None, None) == "_unknown"
+    assert note_folder("@???", "") == "_unknown"
+
+
+def test_legacy_year_layout_migrates_to_creator_folder(tmp_path: Path) -> None:
+    from mkb.kb.manifest import read_records
+    from mkb.paths import align_layout, note_folder
+    from tests.records import record
+
+    rec = record()
+    rec = rec.model_copy(
+        update={
+            "attribution": rec.attribution.model_copy(
+                update={"creator": rec.attribution.creator.model_copy(update={"platform_user_id": "42"})}
+            )
+        }
+    ).roundtrip()
+    folder = note_folder(rec.attribution.creator.handle, rec.attribution.creator.platform_user_id)
     year = rec.meta.posted_at.year
-    folder = tmp_path / "videos" / str(year)
-    folder.mkdir(parents=True)
-    (folder / f"{rec.attribution.video_id}.json").write_text(rec.model_dump_json())
-    assert migrate_videos_dir(tmp_path) is True
-    assert (tmp_path / "notes" / str(year) / f"{rec.attribution.video_id}.json").is_file()
-    assert not (tmp_path / "videos").exists()
-    assert migrate_videos_dir(tmp_path) is False
+    src = tmp_path / "videos" / str(year)
+    src.mkdir(parents=True)
+    (src / f"{rec.attribution.video_id}.json").write_text(rec.model_dump_json())
+    (src / f"{rec.attribution.video_id}.md").write_text("# old\n")
+    assert align_layout(tmp_path) is True
+    dest = tmp_path / "notes" / folder / f"{rec.attribution.video_id}.json"
+    assert dest.is_file() and not (tmp_path / "videos").exists()
+    assert not (tmp_path / "notes" / str(year)).exists()
+    assert align_layout(tmp_path) is False
     got = read_records(tmp_path)
     assert [r.attribution.video_id for r in got] == [rec.attribution.video_id]
-    assert rec.note_relpath().startswith("notes/")
+    assert rec.note_relpath() == f"notes/{folder}/{rec.attribution.video_id}.md"
+
+
+def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
+    from mkb.kb.render import render_note, render_sidecar
+    from mkb.kb.write import KbWriter
+    from mkb.paths import relocate_by_uid
+    from tests.records import T0, record
+
+    rec = record()
+    rec = rec.model_copy(
+        update={
+            "attribution": rec.attribution.model_copy(
+                update={"creator": rec.attribution.creator.model_copy(update={"platform_user_id": "99"})}
+            )
+        }
+    ).roundtrip()
+    writer = KbWriter(tmp_path, T0)
+    writer.apply([render_note(rec, "fitness"), render_sidecar(rec)])
+    wiki = tmp_path / "wiki/creators/fitcoach.md"
+    wiki.parent.mkdir(parents=True)
+    wiki.write_text(
+        "---\ntype: Creator\ntitle: '@fitcoach'\n---\n\n"
+        "<!-- mkb:auto -->\nold auto\n<!-- /mkb:auto -->\n\n## My notes\n\nKeep me.\n"
+    )
+    old_md = tmp_path / rec.note_relpath()
+    assert old_md.is_file()
+
+    changed = relocate_by_uid(tmp_path, {"99": "@newcoach"})
+    assert rec.attribution.video_id in changed
+    new_side = tmp_path / "notes/newcoach" / f"{rec.attribution.video_id}.json"
+    assert new_side.is_file()
+    assert not (tmp_path / "notes/fitcoach" / f"{rec.attribution.video_id}.json").exists()
+    assert (tmp_path / "wiki/creators/newcoach.md").is_file()
+    assert not wiki.exists()
+    assert "Keep me." in (tmp_path / "wiki/creators/newcoach.md").read_text()
+    assert '"handle": "@newcoach"' in new_side.read_text()
+
+
+def test_handle_rename_is_idempotent(tmp_path: Path) -> None:
+    from mkb.kb.render import render_note, render_sidecar
+    from mkb.kb.write import KbWriter
+    from mkb.paths import relocate_by_uid
+    from tests.records import T0, record
+
+    rec = record()
+    rec = rec.model_copy(
+        update={
+            "attribution": rec.attribution.model_copy(
+                update={"creator": rec.attribution.creator.model_copy(update={"platform_user_id": "99"})}
+            )
+        }
+    ).roundtrip()
+    KbWriter(tmp_path, T0).apply([render_note(rec, "fitness"), render_sidecar(rec)])
+    (tmp_path / "wiki/creators").mkdir(parents=True)
+    (tmp_path / "wiki/creators/fitcoach.md").write_text("notes\n")
+    first = relocate_by_uid(tmp_path, {"99": "@newcoach"})
+    assert first
+    snap = {str(p.relative_to(tmp_path)): p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()}
+    second = relocate_by_uid(tmp_path, {"99": "@newcoach"})
+    assert second == ()
+    again = {str(p.relative_to(tmp_path)): p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()}
+    assert again == snap

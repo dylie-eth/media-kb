@@ -9,9 +9,11 @@ from typing import Any
 from mkb.kb.manifest import read_manifest
 
 TABLES = {
-    "videos": "key, video_id, url, creator, posted_at, posted_ym, collected_at, kind, duration_s, caption, "
-    "title, content_type, language, views, likes, comments, shares, status, availability, transcript_source, "
-    "has_speech, note_path",
+    "videos": (
+        "key, video_id, url, creator, creator_id, posted_at, posted_ym, collected_at, "
+        "kind, duration_s, caption, title, content_type, language, views, likes, comments, "
+        "shares, status, availability, transcript_source, has_speech, note_path"
+    ),
     "hashtags": "key, hashtag",
     "topics": "key, topic",
     "sources": "key, source_id",
@@ -32,6 +34,7 @@ def build_catalog(kb_dirs: dict[str, Path]) -> sqlite3.Connection:
                     r.video_id,
                     str(r.url),
                     r.creator_handle,
+                    r.creator_id,
                     r.posted_at.isoformat(),
                     r.posted_at.strftime("%Y-%m"),
                     r.collected_at.isoformat(),

@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 from mkb.config import Secrets, Settings
 from mkb.errors import ProviderUnavailable
 from mkb.models import Document, IndexReport, MetaFilter, SearchHit, SearchQuery
-from mkb.paths import NOTE_FILE, NOTES, QMD_MASK, migrate_videos_dir
+from mkb.paths import NOTE_FILE, NOTES, QMD_MASK, align_layout
 from mkb.proc import run
 from mkb.types import DataPolicy, KbName, Lane
 
@@ -51,7 +51,7 @@ class QmdIndex:
 
     def sync(self, kb: KbName, kb_dir: Path, description: str, *, embed: bool = True) -> IndexReport:
         t0 = time.monotonic()
-        migrate_videos_dir(kb_dir)
+        align_layout(kb_dir)
         self.ensure_index()
         shown = run(["qmd", "collection", "show", kb], timeout=60, cwd=self.root, check=False)
         if shown.returncode != 0:
@@ -65,7 +65,7 @@ class QmdIndex:
                 "context",
                 "add",
                 f"qmd://{kb}/{NOTES}",
-                "One note per video, grouped by posted year: summary + full timeline",
+                "One note per video, grouped by creator: summary + full timeline",
                 timeout=60,
             )
             self._qmd(

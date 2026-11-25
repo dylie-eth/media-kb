@@ -2,9 +2,10 @@
 
 Notes, wiki, manifest, indexes, and `validate`. `mkb.paths` is the source of truth for bundle paths.
 
-- Notes live at `notes/YYYY/<id>.md` with the sidecar beside them. Year comes from `posted_at`. Do not group files by handle.
+- Notes live at `notes/<handle>/<id>.md` with the sidecar beside them. The folder is a slug-safe handle, or the TikTok author id, or `_unknown`.
+- Creators are keyed by `platform_user_id` (manifest `creator_id`). A handle change on a run moves `notes/<old>/` and `wiki/creators/<old>.md` (`relocate_by_uid`); a second run is a no-op. Re-render so links stay valid.
 - `KbWriter` is the only writer of `kbs/`. Writes are atomic and skip a file whose bytes would not change (`generated.at` is kept when it is the only difference).
-- Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's.
+- Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's. Each creator page links to that creator's notes folder.
 - A synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.
 - Links are relative markdown, never `[[wikilinks]]`. `mkb validate` is the OKF, citation, and no-media gate.
-- A leftover `videos/` directory is renamed to `notes/` by `migrate_videos_dir`. After that, re-run `mkb index` if an old qmd collection still uses the previous mask.
+- `align_layout` promotes a leftover `videos/` or `notes/YYYY/` tree. After that, re-run `mkb index` if an old qmd collection still uses the previous mask.
