@@ -1,0 +1,46 @@
+# mkb.toml: the one config file. Every key has a default in src/mkb/config.py and can be
+# overridden with env vars, e.g. MKB_LLM__SUMMARY=local or MKB_RATELIMIT__MAX_DOWNLOADS_PER_RUN=50.
+# Secrets live in .env (MKB_OPENROUTER_API_KEY), never here.
+
+[privacy]
+local_only = false                 # true forbids all hosted calls
+
+[llm]
+vision  = "local"                  # "local" (Qwen3-VL-4B via mlx_vlm.server) | "openrouter"
+summary = "openrouter"             # "openrouter" (Claude Haiku, ZDR enforced) | "local"
+wiki    = "openrouter"             # "openrouter" | "local"
+# local_model      = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
+# openrouter_model = "anthropic/claude-haiku-5.5"
+# max_usd_per_run  = 5.0
+
+[ratelimit]
+download_gap_s        = [5, 15]    # jittered pause between downloads
+max_downloads_per_run = 300
+breaker_threshold     = 5          # consecutive 429/403s before the run stops
+max_attempts          = 5
+
+[network]
+# cookies_file = "~/.config/mkb/cookies/tiktok.txt"   # needed for liked/saved sources
+# proxy        = "http://user:pass@residential-proxy:port"
+# impersonate  = "chrome"
+
+# One table per knowledgebase. Source kinds: collection | profile | urls | export | liked | saved | local-files
+# [kbs.fitness-saved]
+# title       = "Fitness saves"
+# description = "Saved TikTok fitness videos: training, supplements, nutrition claims."
+#
+#   [[kbs.fitness-saved.sources]]
+#   id   = "fitness-collection"
+#   kind = "collection"
+#   url  = "https://www.tiktok.com/@you/collection/Fitness-7301111111111111111"
+#
+#   [[kbs.fitness-saved.sources]]
+#   id    = "export-favorites"
+#   kind  = "export"
+#   path  = "~/Downloads/tiktok-export/user_data_tiktok.json"
+#   lists = ["favorites"]
+#
+#   [[kbs.fitness-saved.sources]]
+#   id   = "my-saved"
+#   kind = "saved"                 # or "liked"; uses network.cookies_file
+#   user = "@your_collector_account"
