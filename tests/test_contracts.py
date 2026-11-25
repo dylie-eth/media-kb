@@ -178,20 +178,10 @@ def _hosted(settings: Settings, base_url: str) -> OpenAICompatLlm:
     return llm
 
 
-def test_openrouter_omits_zdr_by_default() -> None:
+def test_openrouter_always_sends_zdr() -> None:
     script = Script([(200, '{"answer": "yes", "n": 1}')])
     with serve(script) as url:
         llm = _hosted(S, url)
-        assert llm.data_policy is DataPolicy.HOSTED
-        llm.complete(REQ, Answer)
-    assert "provider" not in script.requests[0]
-
-
-def test_openrouter_sends_zdr_when_enabled() -> None:
-    settings = Settings.model_validate({"llm": {"zdr": True}})
-    script = Script([(200, '{"answer": "yes", "n": 1}')])
-    with serve(script) as url:
-        llm = _hosted(settings, url)
         assert llm.data_policy is DataPolicy.ZDR
         llm.complete(REQ, Answer)
     assert script.requests[0]["provider"] == {"zdr": True, "data_collection": "deny"}

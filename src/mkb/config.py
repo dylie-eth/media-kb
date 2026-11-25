@@ -57,11 +57,10 @@ class RateLimitCfg(Section):
 
 class LlmCfg(Section):
     vision: LlmTarget = "local"  # frames never leave the Mac by default
-    summary: LlmTarget = "openrouter"  # Haiku 5.5 via OpenRouter; "local" is the offline switch
+    summary: LlmTarget = "openrouter"  # Haiku 5.5 via OpenRouter ZDR; "local" is the offline switch
     wiki: LlmTarget = "openrouter"
     local_model: str = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
     openrouter_model: str = "anthropic/claude-haiku-5.5"
-    zdr: bool = False  # true adds provider.zdr and data_collection=deny on OpenRouter requests
     max_usd_per_run: float = Field(default=5.0, ge=0)
 
     def target(self, role: LlmRole) -> LlmTarget:

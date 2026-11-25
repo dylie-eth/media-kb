@@ -8,7 +8,7 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
 3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
 4. **One config file:** `mkb.toml`. Defaults live in `config.py`. Env overrides use `MKB_<SECTION>__<KEY>`. Secrets only in `.env`.
-5. **Local-only is available; ZDR is opt-in.** `privacy.local_only = true` blocks hosted calls. OpenRouter defaults to `anthropic/claude-haiku-5.5` without ZDR. Set `llm.zdr = true` to require zero-data-retention providers.
+5. **Local or zero-data-retention only.** `privacy.local_only = true` blocks hosted calls. OpenRouter requests always set `provider.zdr = true`. The hosted model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
 6. **Be polite to TikTok.** Never lower pacing defaults. Never download from a datacenter or office network. Never use the main account's cookies.
 
 The tree is about 5,000 lines of Python. That size is accepted. Prefer deleting or narrowing a module over growing it without a reason.

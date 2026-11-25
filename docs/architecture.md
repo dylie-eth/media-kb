@@ -14,9 +14,9 @@ Six statuses, with allowed transitions in `states.py`: `pending`, `processing`, 
 
 ## Privacy and providers
 
-There is one default provider per stage: MLX on the Mac for STT and vision, OpenRouter (Claude Haiku 5.5) or local for summaries and wiki. A new adapter is one module, one registry row, and a passing contract test.
+There is one default provider per stage: MLX on the Mac for STT and vision, OpenRouter with zero data retention (or local) for summaries and wiki. A new adapter is one module, one registry row, and a passing contract test.
 
-`privacy.local_only = true` forbids hosted calls. Set `llm.zdr = true` to require OpenRouter zero-data-retention providers. The OpenRouter key lives in `.env` as `MKB_OPENROUTER_API_KEY`.
+`privacy.local_only = true` forbids hosted calls. Hosted requests always set `provider.zdr = true`. The OpenRouter model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`). The OpenRouter key lives in `.env` as `MKB_OPENROUTER_API_KEY`.
 
 ## Idempotency
 

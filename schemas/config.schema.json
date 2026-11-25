@@ -180,11 +180,6 @@
         "wiki": {
           "$ref": "#/$defs/LlmTarget",
           "default": "openrouter"
-        },
-        "zdr": {
-          "default": false,
-          "title": "Zdr",
-          "type": "boolean"
         }
       },
       "title": "LlmCfg",
