@@ -1,0 +1,33 @@
+# never commit: state, temp media, local index, secrets, cookies
+state/
+tmp/
+.qmd/
+.env
+.env.*
+!.env.example
+*cookies*.txt
+# media (also blocked by pre-commit + mkb validate)
+*.mp4
+*.m4a
+*.mp3
+*.webm
+*.mov
+*.wav
+*.part
+*.jpg
+*.jpeg
+*.png
+*.webp
+# python
+__pycache__/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+dist/
+build/
+.venv/
+.hypothesis/
+.pytest_cache/
+.ruff_cache/

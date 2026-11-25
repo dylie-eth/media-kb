@@ -1,0 +1,31 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: System tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: qmd
+        run: npm install -g @tobilu/qmd
+      - run: uv sync --group dev --python 3.12
+      - name: Guard (no media, cookies, keys)
+        run: git ls-files -z | xargs -0 python3 scripts/guard.py
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pyright
+      - name: Tests (offline; mac and live markers excluded)
+        run: uv run pytest -q
+      - name: Schemas up to date
+        run: uv run mkb schema export && git diff --exit-code schemas/

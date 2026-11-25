@@ -1,0 +1,20 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: mkb-guard
+        name: no media, cookies, .env or keys
+        entry: python3 scripts/guard.py
+        language: system
+        exclude: ^scripts/guard\.py$
+      - id: mkb-validate
+        name: mkb validate changed KBs
+        entry: bash -c 'for kb in $(git diff --cached --name-only -- kbs | cut -d/ -f2 | sort -u); do uv run mkb validate "$kb" || exit 1; done'
+        language: system
+        pass_filenames: false
+        files: ^kbs/
