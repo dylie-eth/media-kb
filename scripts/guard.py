@@ -7,7 +7,21 @@ import re
 import sys
 from pathlib import Path
 
-MEDIA = {".mp4", ".m4a", ".mp3", ".webm", ".mov", ".mkv", ".wav", ".part", ".jpg", ".jpeg", ".png", ".webp", ".gif"}
+MEDIA = {
+    ".mp4",
+    ".m4a",
+    ".mp3",
+    ".webm",
+    ".mov",
+    ".mkv",
+    ".wav",
+    ".part",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+    ".gif",
+}
 SECRET = re.compile(
     rb"sk-or-v1-[A-Za-z0-9]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}"
     rb"|\bsessionid(?:_ss)?\s*[=\t]\s*[a-f0-9]{16,}|\bmsToken\s*[=\t]\s*[A-Za-z0-9_-]{20,}"
