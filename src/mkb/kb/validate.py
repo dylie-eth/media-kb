@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from mkb.fsutil import split_frontmatter
 from mkb.kb.write import MEDIA_SUFFIXES
 from mkb.models import ManifestRow, VideoRecord
-from mkb.paths import align_layout
 
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _FOOTREF = re.compile(r"\[\^([A-Za-z0-9_-]+)\](?!:)")
@@ -45,7 +44,6 @@ def _qmd_problems(meta: Any) -> list[str]:
 
 def validate_bundle(kb_dir: Path, *, only: set[Path] | None = None) -> list[Problem]:
     probs: list[Problem] = []
-    align_layout(kb_dir)
 
     def rel(p: Path) -> str:
         return str(p.relative_to(kb_dir))

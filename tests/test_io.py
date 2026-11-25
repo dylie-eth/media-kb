@@ -117,35 +117,6 @@ def test_slug_safe_folder_falls_back_to_uid_or_unknown() -> None:
     assert note_folder("@???", "") == "_unknown"
 
 
-def test_legacy_year_layout_migrates_to_creator_folder(tmp_path: Path) -> None:
-    from mkb.kb.manifest import read_records
-    from mkb.paths import align_layout, note_folder
-    from tests.records import record
-
-    rec = record()
-    rec = rec.model_copy(
-        update={
-            "attribution": rec.attribution.model_copy(
-                update={"creator": rec.attribution.creator.model_copy(update={"platform_user_id": "42"})}
-            )
-        }
-    ).roundtrip()
-    folder = note_folder(rec.attribution.creator.handle, rec.attribution.creator.platform_user_id)
-    year = rec.meta.posted_at.year
-    src = tmp_path / "videos" / str(year)
-    src.mkdir(parents=True)
-    (src / f"{rec.attribution.video_id}.json").write_text(rec.model_dump_json())
-    (src / f"{rec.attribution.video_id}.md").write_text("# old\n")
-    assert align_layout(tmp_path) is True
-    dest = tmp_path / "notes" / folder / f"{rec.attribution.video_id}.json"
-    assert dest.is_file() and not (tmp_path / "videos").exists()
-    assert not (tmp_path / "notes" / str(year)).exists()
-    assert align_layout(tmp_path) is False
-    got = read_records(tmp_path)
-    assert [r.attribution.video_id for r in got] == [rec.attribution.video_id]
-    assert rec.note_relpath() == f"notes/{folder}/{rec.attribution.video_id}.md"
-
-
 def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
     from mkb.kb.render import render_note, render_sidecar
     from mkb.kb.write import KbWriter

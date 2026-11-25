@@ -23,8 +23,6 @@ UNKNOWN: Final = "_unknown"
 QMD_MASK: Final = f"{INDEX},{NOTES}/**/*.md,{WIKI}/**/*.md"
 NOTE_FILE: Final = re.compile(rf"{NOTES}/[^/]+/(\d{{15,20}})\.md$")
 
-_LEGACY_NOTES = "videos"
-_YEAR = re.compile(r"^\d{4}$")
 _UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
 
@@ -49,46 +47,12 @@ def sidecar_relpath(handle: str | None, user_id: str | None, video_id: str) -> s
     return note_relpath(handle, user_id, video_id).removesuffix(".md") + ".json"
 
 
-def align_layout(kb_dir: Path) -> bool:
-    """`videos/` → `notes/`, then `notes/YYYY/` → `notes/<folder>/`. Idempotent."""
-    changed = _migrate_videos_dir(kb_dir)
-    return _migrate_year_folders(kb_dir) or changed
-
-
-def _migrate_videos_dir(kb_dir: Path) -> bool:
-    old, new = kb_dir / _LEGACY_NOTES, kb_dir / NOTES
-    if old.is_dir() and not new.exists():
-        old.rename(new)
-        return True
-    return False
-
-
-def _migrate_year_folders(kb_dir: Path) -> bool:
-    root = kb_dir / NOTES
-    if not root.is_dir():
-        return False
-    changed = False
-    for folder in sorted(p for p in root.iterdir() if p.is_dir() and _YEAR.fullmatch(p.name)):
-        for side in sorted(folder.glob("*.json")):
-            handle, uid, vid = _creator_fields(side)
-            dest = kb_dir / sidecar_relpath(handle, uid, vid)
-            if side.resolve() != dest.resolve():
-                move_note_pair(side, dest)
-                changed = True
-        if folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
-            changed = True
-    return changed
-
-
 def find_sidecar(kb_dir: Path, video_id: str) -> Path | None:
-    align_layout(kb_dir)
     found = sorted((kb_dir / NOTES).glob(f"*/{video_id}.json"))
     return found[0] if found else None
 
 
 def sidecar_paths(kb_dir: Path) -> list[Path]:
-    align_layout(kb_dir)
     return sorted((kb_dir / NOTES).glob("*/*.json"))
 
 
@@ -98,7 +62,6 @@ def relocate_by_uid(kb_dir: Path, current: Mapping[str, str]) -> tuple[str, ...]
     `current` maps TikTok author id → current handle. Sidecar handles are patched to match.
     Idempotent: a second call with the same map moves nothing and writes nothing.
     """
-    align_layout(kb_dir)
     if not current:
         return ()
     # uid -> new handle, already the caller's map; ignore empty ids

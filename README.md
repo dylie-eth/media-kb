@@ -115,7 +115,7 @@ kbs/<kb>/
     syntheses/             # saved answers you or the ask skill write
 ```
 
-The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. A leftover `videos/` or `notes/YYYY/` layout is migrated on the next `mkb` command that touches the bundle. If there is no handle, the folder is the author id, or `_unknown`.
+The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. If there is no handle, the folder is the author id, or `_unknown`.
 
 ## Secrets and privacy
 

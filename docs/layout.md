@@ -30,7 +30,7 @@ kbs/<kb>/
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 
-## Why creator, not year
+## Grouping
 
 Notes are filed under `notes/<handle>/<id>.md` so a creator's videos sit together. qmd can still filter by date through `qmd.metadata.posted_ym`. `notes/index.md` groups by creator and shows a count for each.
 
@@ -41,7 +41,3 @@ A handle can change. Creators are keyed by the stable TikTok author id (`platfor
 The collection mask is `index.md,notes/**/*.md,wiki/**/*.md`. `log.md` and `manifest.jsonl` are not search documents.
 
 `mkb validate` checks OKF frontmatter, relative links, citations, qmd metadata, sidecar round-trips, and the absence of media.
-
-## Migration
-
-Bundles that still have a `videos/` folder are renamed to `notes/`, and any `notes/YYYY/` year folders are unpacked into `notes/<handle>/`, on the next command that reads or writes the bundle (`align_layout`). If a qmd collection was added under an old mask, delete `.qmd/` and run `mkb index`.

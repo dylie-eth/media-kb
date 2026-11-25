@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 from mkb.config import Secrets, Settings
 from mkb.errors import ProviderUnavailable
 from mkb.models import Document, IndexReport, MetaFilter, SearchHit, SearchQuery
-from mkb.paths import NOTE_FILE, NOTES, QMD_MASK, align_layout
+from mkb.paths import NOTE_FILE, NOTES, QMD_MASK
 from mkb.proc import run
 from mkb.types import DataPolicy, KbName, Lane
 
@@ -51,7 +51,6 @@ class QmdIndex:
 
     def sync(self, kb: KbName, kb_dir: Path, description: str, *, embed: bool = True) -> IndexReport:
         t0 = time.monotonic()
-        align_layout(kb_dir)
         self.ensure_index()
         shown = run(["qmd", "collection", "show", kb], timeout=60, cwd=self.root, check=False)
         if shown.returncode != 0:

@@ -8,4 +8,3 @@ Notes, wiki, manifest, indexes, and `validate`. `mkb.paths` is the source of tru
 - Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's. Each creator page links to that creator's notes folder.
 - A synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.
 - Links are relative markdown, never `[[wikilinks]]`. `mkb validate` is the OKF, citation, and no-media gate.
-- `align_layout` promotes a leftover `videos/` or `notes/YYYY/` tree. After that, re-run `mkb index` if an old qmd collection still uses the previous mask.
