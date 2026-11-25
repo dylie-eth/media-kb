@@ -1,92 +1,135 @@
 # media-kb (`mkb`)
 
-Turn TikTok collections, profiles, liked/saved lists, and the official data export into private,
-searchable knowledgebases: one markdown note per video (summary, key points, claims, quotes, and a
-timestamped timeline of speech + on-screen text + visuals), a compiled wiki of topics and creators,
-and a local hybrid search index. Media is never stored; every claim cites `@creator, date, m:ss`.
+`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Media is never stored. Every claim cites `@creator, date, m:ss`.
 
-Runs on an Apple-Silicon Mac (MLX speech-to-text and vision). Everything except those two stages
-also runs on Linux, which is how CI tests it.
+Speech-to-text and local vision run on an Apple Silicon Mac (MLX). Everything else, including CI, runs on Linux.
+
+## Pipeline
+
+```mermaid
+flowchart LR
+  collect[collect] --> process[process]
+  process --> tmp[download to tmp]
+  tmp --> vad[speech gate]
+  vad -->|speech| stt[transcript]
+  vad -->|silence| skip[skip STT]
+  tmp --> frames[scenes and frames]
+  frames --> vis[vision]
+  stt --> tl[timeline]
+  skip --> tl
+  vis --> tl
+  tl --> sum[summary]
+  sum --> notes["notes/YYYY/id.md"]
+  notes --> wiki[wiki]
+  notes --> man[manifest.jsonl]
+  wiki --> qmd[qmd index]
+  man --> qmd
+```
+
+`mkb run <kb>` runs this end to end and resumes after a crash. A rerun with nothing new writes no diff.
 
 ## Quickstart (Mac)
 
 ```bash
-brew install ffmpeg uv node gh            # node >= 22 for qmd
-git clone git@github.com:<you>/media-kb.git && cd media-kb
+brew install ffmpeg uv node gh
+git clone git@github.com:dylie-eth/media-kb.git && cd media-kb
 uv sync --extra mac --group dev
-npm i -g @tobilu/qmd                      # local hybrid search (BM25 + vectors + rerank)
-uv tool install gallery-dl                # photo posts + liked/saved lists
-cp .env.example .env                      # add MKB_OPENROUTER_API_KEY if a role uses "openrouter"
-uv run mkb init my-kb                     # writes mkb.toml if missing; edit the [kbs.my-kb] sources
+npm i -g @tobilu/qmd
+uv tool install gallery-dl
+cp .env.example .env          # add MKB_OPENROUTER_API_KEY if a role uses openrouter
+uv run mkb init my-kb         # then edit the [kbs.my-kb] sources in mkb.toml
 uv run mkb doctor
-uv run mkb run my-kb --limit 10           # first small batch; rerun any time, it resumes
+uv run mkb run my-kb --limit 10
 uv run mkb search "creatine dose" --kb my-kb
 ```
 
-`mkb run <kb>` = collect → process (download → speech gate → transcript → frames → vision → timeline
-→ summary → note) → wiki → manifest/indexes → qmd index. A rerun with nothing new produces zero diff.
+Run downloads from a home network only. Never from a VPS, a cloud box, or an office network.
 
 ## Configuration
 
-One file, `mkb.toml`; every key has a default (`src/mkb/config.py`) and an env override
-(`MKB_<SECTION>__<KEY>`, for example `MKB_LLM__SUMMARY=local`). Secrets only in `.env`.
+One file, `mkb.toml`. Every key has a default in `src/mkb/config.py` and an env override `MKB_<SECTION>__<KEY>` (for example `MKB_LLM__SUMMARY=local`). Secrets belong only in `.env`.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `privacy.local_only` | `false` | `true` forbids every hosted call |
-| `llm.vision` / `llm.summary` / `llm.wiki` | `local` / `openrouter` / `openrouter` | where each LLM role runs; `local` = Qwen3-VL-4B via `mlx_vlm.server` |
-| `llm.local_model`, `llm.openrouter_model` | Qwen3-VL-4B 4-bit, Claude Haiku | model ids |
-| `llm.max_usd_per_run` | `5.0` | hosted spend cap; the run stops cleanly when reached |
-| `ratelimit.download_gap_s` | `[5, 15]` | jittered pause between downloads |
-| `ratelimit.max_downloads_per_run` | `300` | per-run cap |
-| `ratelimit.breaker_threshold` | `5` | consecutive 429/403s before the run stops |
-| `ratelimit.max_attempts` | `5` | retries before an item is `dead` |
-| `network.cookies_file` | none | Netscape cookies.txt; required by `liked`/`saved` sources |
-| `network.proxy`, `network.impersonate` | none | residential proxy; curl_cffi impersonation (`chrome`) |
-| `project.kbs_dir` / `state_dir` / `tmp_dir` | `kbs` / `state` / `tmp` | where things live |
+```toml
+[privacy]
+local_only = false
 
-Source kinds per KB: `collection`, `profile`, `urls` (text file), `export` (TikTok data export JSON/ZIP),
-`liked`, `saved` (gallery-dl with the list owner's cookies), `local-files` (a folder of `<id>.mp4`).
+[llm]
+vision  = "local"         # Qwen3-VL-4B via mlx_vlm.server, or "openrouter"
+summary = "openrouter"    # Claude Haiku with ZDR, or "local"
+wiki    = "openrouter"
+
+[ratelimit]
+download_gap_s        = [5, 15]
+max_downloads_per_run = 300
+breaker_threshold     = 5
+max_attempts          = 5
+
+[network]
+# cookies_file = "~/.config/mkb/cookies/tiktok.txt"  # required for liked/saved
+
+[kbs.fitness]
+title = "Fitness saves"
+
+  [[kbs.fitness.sources]]
+  id   = "collection"
+  kind = "collection"
+  url  = "https://www.tiktok.com/@you/collection/Fitness-7301111111111111111"
+```
+
+Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `local-files`. `liked` and `saved` need cookies from the account that owns those lists. Use a dedicated collector account, never your main TikTok account.
+
+`llm.max_usd_per_run` defaults to 5.0. Set `privacy.local_only = true` to forbid hosted calls.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `mkb run <kb>` | everything, resumable |
-| `mkb collect <kb>` / `process <kb>` | discovery only / processing only |
-| `mkb status [kb]` | counts per status, last run, recent errors |
-| `mkb retry <kb> [--dead] [--gaps]` | requeue failed items, or done items with a missing summary/visuals |
-| `mkb wiki <kb> [--no-llm]` · `mkb render <kb>` | recompile wiki · re-render notes from sidecars |
-| `mkb index <kb>` · `mkb search "…"` · `mkb ask "…"` · `mkb get <ref>` | qmd index and retrieval |
-| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `sources`) |
-| `mkb validate <kb>` | OKF frontmatter, links, citations, qmd metadata, sidecars, manifest |
-| `mkb stale <kb>` · `mkb refresh-stats <kb>` · `mkb state rebuild <kb>` | maintenance |
-| `mkb schema export` · `mkb config show` · `mkb doctor` · `mkb mcp` | tooling |
+| `mkb run <kb>` | collect, process, wiki, and index; resumable |
+| `mkb collect` / `process` | discovery only, or processing only |
+| `mkb status [kb]` | counts, last run, recent errors |
+| `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |
+| `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars |
+| `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
+| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` |
+| `mkb validate` / `stale` / `refresh-stats` / `state rebuild` | checks and maintenance |
+| `mkb doctor` / `config show` / `schema export` / `mcp` | tooling |
 
-## Setup checklist
+## Knowledgebase layout
 
-| Item | Needed for | How |
-|---|---|---|
-| Apple-Silicon Mac, macOS 14+, ~30 GB free | STT + local vision | `sw_vers`, `df -h ~` |
-| `ffmpeg`, `uv`, `node` ≥ 22, `gh` | everything | `brew install ffmpeg uv node gh` |
-| qmd | search | `npm i -g @tobilu/qmd` (first query downloads its models) |
-| gallery-dl | photo posts, liked/saved | `uv tool install gallery-dl` |
-| A first collection URL (public) | Phase 0 | TikTok → Favorites → collection → Share → Copy link |
-| TikTok data export (JSON) | favorites/likes history | TikTok → Settings → Account → Download your data → JSON (takes days) |
-| Dedicated collector account + `cookies.txt` | `liked`/`saved` sources | liked/saved lists are visible only to their owner, so like/save into a separate account, export its cookies (mode 600) to `~/.config/mkb/cookies/`. Never the main account |
-| OpenRouter key, account set to "ZDR only" | `openrouter` roles | put `MKB_OPENROUTER_API_KEY=` in `.env`; or set all roles to `local` |
-| pstack plugin | agent work | see below |
+Each KB is an OKF v0.3 bundle under `kbs/<kb>/`. Notes are grouped by posted year, not by creator handle, because a handle can change and the year (from `posted_at`, or the TikTok id) cannot. Sidecars sit next to their notes. qmd filters by creator through frontmatter.
 
-Downloads run from a home connection only: never from a VPS, cloud box, or corporate network.
+```
+kbs/<kb>/
+  index.md                 # bundle root
+  log.md                   # OKF update log
+  manifest.jsonl           # one row per video; used by mkb sql
+  notes/
+    index.md               # all notes, grouped by month
+    YYYY/<id>.md           # the note
+    YYYY/<id>.json         # sidecar (facts used to regenerate the note)
+  wiki/
+    index.md
+    topics/<slug>.md       # plus topics/index.md
+    creators/<slug>.md     # plus creators/index.md
+    syntheses/             # saved answers you or the ask skill write
+```
 
-## Agent setup
+The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. A leftover `videos/` folder is renamed to `notes/` on the next `mkb` command that touches the bundle.
 
-`AGENTS.md` is the rulebook (Cursor, Claude Code via `CLAUDE.md`, Codex). Skills live in `skills/`.
-The engineering principles come from the **pstack** plugin:
+## Secrets and privacy
 
-- Cursor: `/add-plugin pstack`
-- Claude Code: trust the folder (the committed `.claude/settings.json` enables it), then
-  `claude plugin install pstack@cursor-plugins --scope project`
+- Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
+- Hosted calls go to OpenRouter with `provider.zdr = true`.
+- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. The writer, `scripts/guard.py`, and `mkb validate` all refuse media under `kbs/`.
+- Do not use your main TikTok account's cookies.
+
+## Agents and skills
+
+Root [AGENTS.md](AGENTS.md) is the short rulebook (Cursor, Claude Code via [CLAUDE.md](CLAUDE.md), Codex). Folders under `src/mkb/`, `tests/`, `skills/`, `kbs/`, and `docs/` have their own `AGENTS.md` with local rules only.
+
+Skills in `skills/`: `media-kb-ask` answers questions with citations, `media-kb-ingest` collects and resumes a run, and `media-kb-wiki` compiles or tidies the wiki.
+
+Install the pstack plugin for the engineering principles: Cursor `/add-plugin pstack`, or Claude Code `claude plugin install pstack@cursor-plugins --scope project` (see `.claude/settings.json`).
 
 ## Development
 
@@ -94,9 +137,13 @@ The engineering principles come from the **pstack** plugin:
 uv sync --group dev
 uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest
 uv run pytest -m mac      # on the Mac: real MLX models
-pre-commit install        # media / cookie / key guard + mkb validate
+pre-commit install
 ```
 
-Tests are offline: real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation and qmd;
-fake STT and LLM providers (`mkb.testing.fakes`). `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the whole
-pipeline with fakes, which is handy for trying a config without models.
+Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.
+
+## Docs
+
+- [docs/layout.md](docs/layout.md): KB output paths
+- [docs/architecture.md](docs/architecture.md): pipeline, states, and privacy, in short
+- [AGENTS.md](AGENTS.md): how to change the code

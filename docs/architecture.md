@@ -1,0 +1,23 @@
+# Architecture (short)
+
+This is a summary of the system as built. Module-level rules live in the scoped `AGENTS.md` files.
+
+## Pipeline
+
+`mkb run <kb>` is collect → process → wiki → index. Process, for each video, is: download to `tmp/` → speech gate → transcript (captions or STT) → scenes and frames → vision → timeline → summary → note and sidecar. `pipeline.py` is the only module that knows that order.
+
+A matching sidecar is adopted instead of downloaded. If only the summary fingerprint changed, only the summary reruns. Media is deleted with the workspace after the note is written.
+
+## States
+
+Six statuses, with allowed transitions in `states.py`: `pending`, `processing`, `done`, `retry`, `dead`, `gone`. Run-level errors (config, policy, provider down, breaker, budget) abort the run. Item-level errors become `retry` or `dead`. In-flight items return to `pending` on a clean stop.
+
+## Privacy and providers
+
+There is one default provider per stage: MLX on the Mac for STT and vision, OpenRouter with zero data retention (or local) for summaries and wiki. A new adapter is one module, one registry row, and a passing contract test.
+
+`privacy.local_only = true` forbids hosted calls. Hosted requests set `provider.zdr = true`. The OpenRouter key lives in `.env` as `MKB_OPENROUTER_API_KEY`.
+
+## Idempotency
+
+A rerun with nothing new must produce zero diff under `kbs/`. `KbWriter` writes only when bytes change and keeps `generated.at` when that timestamp is the only difference. Wiki merges update only `<!-- mkb:… -->` regions.
