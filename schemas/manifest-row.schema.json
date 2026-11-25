@@ -1,0 +1,297 @@
+{
+  "$defs": {
+    "Gap": {
+      "enum": [
+        "transcript",
+        "visual",
+        "summary"
+      ],
+      "title": "Gap",
+      "type": "string"
+    },
+    "Stats": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "title": "As Of",
+          "type": "string"
+        },
+        "comments": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comments"
+        },
+        "likes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Likes"
+        },
+        "shares": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shares"
+        },
+        "views": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Views"
+        }
+      },
+      "required": [
+        "as_of"
+      ],
+      "title": "Stats",
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "pending",
+        "processing",
+        "done",
+        "retry",
+        "dead",
+        "gone"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One line of manifest.jsonl: derived, never hand-edited.",
+  "properties": {
+    "availability": {
+      "enum": [
+        "available",
+        "gone"
+      ],
+      "title": "Availability",
+      "type": "string"
+    },
+    "caption": {
+      "title": "Caption",
+      "type": "string"
+    },
+    "collected_at": {
+      "format": "date-time",
+      "title": "Collected At",
+      "type": "string"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "content_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content Type"
+    },
+    "creator_handle": {
+      "pattern": "^@[A-Za-z0-9._]{2,24}$",
+      "title": "Creator Handle",
+      "type": "string"
+    },
+    "duration_s": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Duration S"
+    },
+    "fingerprints": {
+      "additionalProperties": {
+        "pattern": "^[0-9a-f]{8}$",
+        "type": "string"
+      },
+      "title": "Fingerprints",
+      "type": "object"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/Gap"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "has_speech": {
+      "title": "Has Speech",
+      "type": "boolean"
+    },
+    "hashtags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Hashtags",
+      "type": "array"
+    },
+    "key": {
+      "pattern": "^[a-z]+:[A-Za-z0-9_-]+$",
+      "title": "Key",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "video",
+        "photo"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Language"
+    },
+    "music_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Music Title"
+    },
+    "note_path": {
+      "pattern": "^[^/].*[^/]$",
+      "title": "Note Path",
+      "type": "string"
+    },
+    "posted_at": {
+      "format": "date-time",
+      "title": "Posted At",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+        "type": "string"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "stats": {
+      "$ref": "#/$defs/Stats"
+    },
+    "status": {
+      "$ref": "#/$defs/Status"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    },
+    "topics": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Topics",
+      "type": "array"
+    },
+    "transcript_source": {
+      "title": "Transcript Source",
+      "type": "string"
+    },
+    "url": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+    },
+    "video_id": {
+      "pattern": "^\\d{15,20}$",
+      "title": "Video Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key",
+    "video_id",
+    "url",
+    "creator_handle",
+    "posted_at",
+    "collected_at",
+    "sources",
+    "kind",
+    "duration_s",
+    "caption",
+    "hashtags",
+    "music_title",
+    "stats",
+    "availability",
+    "status",
+    "gaps",
+    "note_path",
+    "content_sha256",
+    "transcript_source",
+    "has_speech",
+    "language",
+    "title",
+    "topics",
+    "content_type",
+    "fingerprints"
+  ],
+  "title": "ManifestRow",
+  "type": "object"
+}

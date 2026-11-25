@@ -1,0 +1,625 @@
+{
+  "$defs": {
+    "CollectionSrc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "collection",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "url"
+      ],
+      "title": "CollectionSrc",
+      "type": "object"
+    },
+    "ExportSrc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "export",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "lists": {
+          "default": [
+            "favorites"
+          ],
+          "items": {
+            "enum": [
+              "favorites",
+              "liked"
+            ],
+            "type": "string"
+          },
+          "title": "Lists",
+          "type": "array"
+        },
+        "path": {
+          "format": "path",
+          "title": "Path",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "path"
+      ],
+      "title": "ExportSrc",
+      "type": "object"
+    },
+    "KBCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/SourceSpec"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "sources"
+      ],
+      "title": "KBCfg",
+      "type": "object"
+    },
+    "LlmCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "local_model": {
+          "default": "mlx-community/Qwen3-VL-4B-Instruct-4bit",
+          "title": "Local Model",
+          "type": "string"
+        },
+        "max_usd_per_run": {
+          "default": 5.0,
+          "minimum": 0,
+          "title": "Max Usd Per Run",
+          "type": "number"
+        },
+        "openrouter_model": {
+          "default": "anthropic/claude-haiku-5.5",
+          "title": "Openrouter Model",
+          "type": "string"
+        },
+        "summary": {
+          "$ref": "#/$defs/LlmTarget",
+          "default": "openrouter"
+        },
+        "vision": {
+          "$ref": "#/$defs/LlmTarget",
+          "default": "local"
+        },
+        "wiki": {
+          "$ref": "#/$defs/LlmTarget",
+          "default": "openrouter"
+        }
+      },
+      "title": "LlmCfg",
+      "type": "object"
+    },
+    "LlmTarget": {
+      "enum": [
+        "local",
+        "openrouter"
+      ],
+      "type": "string"
+    },
+    "LocalFilesSrc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "local-files",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "path": {
+          "format": "path",
+          "title": "Path",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "path"
+      ],
+      "title": "LocalFilesSrc",
+      "type": "object"
+    },
+    "NetworkCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "cookies_file": {
+          "anyOf": [
+            {
+              "format": "path",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cookies File"
+        },
+        "impersonate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Impersonate"
+        },
+        "proxy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proxy"
+        }
+      },
+      "title": "NetworkCfg",
+      "type": "object"
+    },
+    "OwnListSrc": {
+      "additionalProperties": false,
+      "description": "Live liked/saved list via gallery-dl; needs network.cookies_file of the list owner (v1.3).",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "liked",
+            "saved"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "user": {
+          "pattern": "^@[A-Za-z0-9._]{2,24}$",
+          "title": "User",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "user"
+      ],
+      "title": "OwnListSrc",
+      "type": "object"
+    },
+    "PrivacyCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "local_only": {
+          "default": false,
+          "title": "Local Only",
+          "type": "boolean"
+        }
+      },
+      "title": "PrivacyCfg",
+      "type": "object"
+    },
+    "ProfileSrc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "profile",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "urls": {
+          "items": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Urls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "urls"
+      ],
+      "title": "ProfileSrc",
+      "type": "object"
+    },
+    "ProjectCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "kbs_dir": {
+          "default": "kbs",
+          "format": "path",
+          "title": "Kbs Dir",
+          "type": "string"
+        },
+        "min_free_disk_gb": {
+          "default": 5.0,
+          "title": "Min Free Disk Gb",
+          "type": "number"
+        },
+        "state_dir": {
+          "default": "state",
+          "format": "path",
+          "title": "State Dir",
+          "type": "string"
+        },
+        "tmp_dir": {
+          "default": "tmp",
+          "format": "path",
+          "title": "Tmp Dir",
+          "type": "string"
+        }
+      },
+      "title": "ProjectCfg",
+      "type": "object"
+    },
+    "RateLimitCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "breaker_threshold": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Breaker Threshold",
+          "type": "integer"
+        },
+        "download_gap_s": {
+          "default": [
+            5.0,
+            15.0
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Download Gap S",
+          "type": "array"
+        },
+        "max_attempts": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_downloads_per_run": {
+          "default": 300,
+          "minimum": 1,
+          "title": "Max Downloads Per Run",
+          "type": "integer"
+        }
+      },
+      "title": "RateLimitCfg",
+      "type": "object"
+    },
+    "SourceSpec": {
+      "discriminator": {
+        "mapping": {
+          "collection": "#/$defs/CollectionSrc",
+          "export": "#/$defs/ExportSrc",
+          "liked": "#/$defs/OwnListSrc",
+          "local-files": "#/$defs/LocalFilesSrc",
+          "profile": "#/$defs/ProfileSrc",
+          "saved": "#/$defs/OwnListSrc",
+          "urls": "#/$defs/UrlsSrc"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CollectionSrc"
+        },
+        {
+          "$ref": "#/$defs/ProfileSrc"
+        },
+        {
+          "$ref": "#/$defs/UrlsSrc"
+        },
+        {
+          "$ref": "#/$defs/ExportSrc"
+        },
+        {
+          "$ref": "#/$defs/OwnListSrc"
+        },
+        {
+          "$ref": "#/$defs/LocalFilesSrc"
+        }
+      ]
+    },
+    "UrlsSrc": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "urls",
+          "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "path": {
+          "format": "path",
+          "title": "Path",
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "path"
+      ],
+      "title": "UrlsSrc",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "kbs": {
+      "default": {},
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]{1,62}$": {
+          "$ref": "#/$defs/KBCfg"
+        }
+      },
+      "title": "Kbs",
+      "type": "object"
+    },
+    "llm": {
+      "$ref": "#/$defs/LlmCfg"
+    },
+    "network": {
+      "$ref": "#/$defs/NetworkCfg",
+      "default": {
+        "cookies_file": null,
+        "impersonate": null,
+        "proxy": null
+      }
+    },
+    "privacy": {
+      "$ref": "#/$defs/PrivacyCfg",
+      "default": {
+        "local_only": false
+      }
+    },
+    "project": {
+      "$ref": "#/$defs/ProjectCfg",
+      "default": {
+        "kbs_dir": "kbs",
+        "min_free_disk_gb": 5.0,
+        "state_dir": "state",
+        "tmp_dir": "tmp"
+      }
+    },
+    "ratelimit": {
+      "$ref": "#/$defs/RateLimitCfg"
+    }
+  },
+  "title": "Settings",
+  "type": "object"
+}

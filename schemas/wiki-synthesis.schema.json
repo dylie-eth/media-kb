@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "WikiClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "video_ids": {
+          "items": {
+            "pattern": "^\\d{15,20}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Video Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text",
+        "video_ids",
+        "at"
+      ],
+      "title": "WikiClaim",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/WikiClaim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "disagreements": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Disagreements",
+      "type": "array"
+    },
+    "open_questions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    },
+    "overview": {
+      "description": "2-5 sentences on what the member videos say.",
+      "title": "Overview",
+      "type": "string"
+    }
+  },
+  "required": [
+    "overview",
+    "claims",
+    "disagreements",
+    "open_questions"
+  ],
+  "title": "Synthesis",
+  "type": "object"
+}

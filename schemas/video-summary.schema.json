@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "hedged": {
+          "description": "True if the creator qualifies it (maybe, I think, for most people).",
+          "title": "Hedged",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "fact",
+            "advice",
+            "opinion",
+            "prediction"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "description": "The claim restated neutrally.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "at",
+        "kind",
+        "hedged"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "person",
+            "organization",
+            "product",
+            "place",
+            "work",
+            "concept"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "KeyPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "description": "Start time in seconds of the timeline line where it is said or shown.",
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "evidence": {
+          "enum": [
+            "speech",
+            "on_screen",
+            "visual"
+          ],
+          "title": "Evidence",
+          "type": "string"
+        },
+        "text": {
+          "description": "One sentence, plain language.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "at",
+        "evidence"
+      ],
+      "title": "KeyPoint",
+      "type": "object"
+    },
+    "Quote": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "text": {
+          "description": "Verbatim from a speech line, 5-30 words.",
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "at"
+      ],
+      "title": "Quote",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "claims": {
+      "description": "Checkable statements; empty if none.",
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "content_type": {
+      "enum": [
+        "tutorial",
+        "review",
+        "news",
+        "opinion",
+        "story",
+        "comedy",
+        "demo",
+        "interview",
+        "other"
+      ],
+      "title": "Content Type",
+      "type": "string"
+    },
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/Entity"
+      },
+      "title": "Entities",
+      "type": "array"
+    },
+    "key_points": {
+      "description": "3-7 items in video order.",
+      "items": {
+        "$ref": "#/$defs/KeyPoint"
+      },
+      "title": "Key Points",
+      "type": "array"
+    },
+    "language": {
+      "description": "BCP-47 code of the main spoken or written language.",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+      "title": "Language",
+      "type": "string"
+    },
+    "quotes": {
+      "description": "0-3 memorable verbatim lines.",
+      "items": {
+        "$ref": "#/$defs/Quote"
+      },
+      "title": "Quotes",
+      "type": "array"
+    },
+    "summary": {
+      "description": "One paragraph, 3-6 sentences, faithful to the video.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "title": {
+      "description": "Specific, informative, at most 90 characters; no clickbait, no emoji.",
+      "title": "Title",
+      "type": "string"
+    },
+    "tldr": {
+      "description": "One or two sentences, at most 280 characters.",
+      "title": "Tldr",
+      "type": "string"
+    },
+    "topics": {
+      "description": "1-5 lowercase topic phrases, most specific first.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Topics",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "tldr",
+    "summary",
+    "key_points",
+    "claims",
+    "quotes",
+    "entities",
+    "topics",
+    "content_type",
+    "language"
+  ],
+  "title": "VideoSummary",
+  "type": "object"
+}

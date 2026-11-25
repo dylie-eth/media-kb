@@ -1,0 +1,56 @@
+{
+  "$defs": {
+    "FrameObs": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "One factual sentence about what is visible.",
+          "title": "Description",
+          "type": "string"
+        },
+        "on_screen_text": {
+          "description": "Verbatim overlay text blocks, reading order.",
+          "items": {
+            "type": "string"
+          },
+          "title": "On Screen Text",
+          "type": "array"
+        },
+        "scene": {
+          "description": "Scene number, copied from the input.",
+          "title": "Scene",
+          "type": "integer"
+        },
+        "t": {
+          "description": "Frame time in seconds, copied from the input.",
+          "minimum": 0,
+          "title": "T",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t",
+        "scene",
+        "description",
+        "on_screen_text"
+      ],
+      "title": "FrameObs",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "frames": {
+      "items": {
+        "$ref": "#/$defs/FrameObs"
+      },
+      "title": "Frames",
+      "type": "array"
+    }
+  },
+  "required": [
+    "frames"
+  ],
+  "title": "FrameObservations",
+  "type": "object"
+}
