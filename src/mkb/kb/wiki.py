@@ -1,0 +1,231 @@
+"""mkb-compiler: the compiled wiki layer (ADR-009). Deterministic regions always; LLM synthesis only when a
+page's inputs changed; citations enforced; human text outside <!-- mkb:... --> regions is never touched."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, ClassVar
+
+from pydantic import ValidationInfo, model_validator
+
+from mkb import __version__
+from mkb.config import Secrets, Settings
+from mkb.errors import ItemError
+from mkb.extract.prompts import WIKI_VERSION, env, prompt_sha
+from mkb.fsutil import dump_yaml, fingerprint, split_frontmatter
+from mkb.kb.render import GENERATED_AT, source_id, title_of, topic_slug
+from mkb.kb.timeline import mmss
+from mkb.kb.write import merge_regions
+from mkb.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
+from mkb.protocols import Llm
+from mkb.types import DataPolicy, Lane
+
+MIN_TOPIC_VIDEOS = 2
+
+
+class CheckedSynthesis(Synthesis):
+    """Synthesis whose citations must all be member videos (context={"members": set_of_ids})."""
+
+    @model_validator(mode="after")
+    def _cited_members_only(self, info: ValidationInfo) -> CheckedSynthesis:
+        ctx = info.context if isinstance(info.context, Mapping) else {}
+        members = ctx.get("members")
+        if isinstance(members, set | frozenset):
+            bad = sorted({v for c in self.claims for v in c.video_ids if v not in members})
+            if bad:
+                raise ValueError(f"claims cite videos that are not members of this page: {', '.join(bad)}")
+        return self
+
+
+def _page(
+    kind: str,
+    title: str,
+    description: str,
+    members: Sequence[VideoRecord],
+    rel_to_videos: str,
+    extra: dict[str, Any],
+) -> str:
+    fm = {
+        "type": kind,
+        "title": title,
+        "description": description,
+        "generated": {"by": f"mkb/{__version__}", "at": GENERATED_AT},
+        "sources": [
+            {
+                "id": source_id(r),
+                "resource": f"{rel_to_videos}/{r.note_relpath()}",
+                "author": f"tiktok:{r.attribution.creator.handle}",
+            }
+            for r in members
+        ],
+        "x-mkb-wiki": extra,
+    }
+    return f"---\n{dump_yaml(fm)}---\n\n# {title}\n\n"
+
+
+def _table(members: Sequence[VideoRecord], up: str) -> str:
+    rows = ["| Posted | Creator | Video | Likes |", "|---|---|---|---:|"]
+    for r in sorted(members, key=lambda r: (r.attribution.posted_at, r.attribution.video_id), reverse=True):
+        a = r.attribution
+        likes = f"{r.meta.stats.likes:,}" if r.meta.stats.likes is not None else ""
+        title = title_of(r).replace("|", "\\|")
+        rows.append(
+            f"| {a.posted_at.date().isoformat()} | [{a.creator.handle}]({up}/creators/{a.creator.slug}.md) "
+            f"| [{title}]({up}/../{r.note_relpath()}) | {likes} |"
+        )
+    return "\n".join(rows)
+
+
+def _synthesis_md(s: Synthesis, by_id: Mapping[str, VideoRecord]) -> str:
+    lines = ["## What the videos say", "", s.overview, ""]
+    cited: list[str] = []
+    for c in s.claims:
+        refs = "".join(f"[^v{v}]" for v in c.video_ids)
+        cited += [v for v in c.video_ids if v not in cited]
+        lines.append(f"- {c.text} ({mmss(c.at)}){refs}")
+    if s.disagreements:
+        lines += ["", "### Points of disagreement", *(f"- {d}" for d in s.disagreements)]
+    if s.open_questions:
+        lines += ["", "### Open questions", *(f"- {q}" for q in s.open_questions)]
+    lines.append("")
+    for v in cited:
+        r = by_id[v]
+        lines.append(f"[^v{v}]: {r.attribution.creator.handle}, {r.attribution.posted_at.date().isoformat()}")
+    return "\n".join(lines)
+
+
+def _auto(text: str) -> str:
+    return f"<!-- mkb:auto -->\n{text}\n<!-- /mkb:auto -->\n"
+
+
+class MkbCompiler:
+    name: ClassVar[str] = "mkb-compiler"
+    lane: ClassVar[Lane] = Lane.CPU
+    data_policy: ClassVar[DataPolicy] = DataPolicy.LOCAL
+
+    def __init__(self, settings: Settings, secrets: Secrets) -> None:
+        self.errors: list[str] = []
+
+    def version(self) -> str:
+        return f"mkb-compiler/{__version__}+prompt:{WIKI_VERSION}:{prompt_sha('wiki_system.md.j2')}"
+
+    def compile(self, kb: KbSnapshot, kb_dir: Path, llm: Llm | None) -> tuple[FileChange, ...]:
+        recs = [r for r in kb.records if r.attribution.availability.status == "available"] or list(kb.records)
+        by_creator: dict[str, list[VideoRecord]] = defaultdict(list)
+        by_topic: dict[str, list[VideoRecord]] = defaultdict(list)
+        names: dict[str, Counter[str]] = defaultdict(Counter)
+        for r in kb.records:
+            by_creator[r.attribution.creator.slug].append(r)
+        for r in recs:
+            for t in r.summary.topics if r.summary else ():
+                if r not in by_topic[topic_slug(t)]:
+                    by_topic[topic_slug(t)].append(r)
+                names[topic_slug(t)][t] += 1
+        topics = {k: v for k, v in by_topic.items() if len(v) >= MIN_TOPIC_VIDEOS}
+        changes: list[FileChange] = []
+        for slug, members in sorted(by_creator.items()):
+            c = members[0].attribution.creator
+            extra = {"members": len(members), "handle": c.handle, "profile_url": c.profile_url}
+            head = _page("Creator", c.handle, f"Videos by {c.handle} in this KB.", members, "../..", extra)
+            body = _auto(f"## Videos ({len(members)})\n\n{_table(members, '..')}")
+            changes.append(self._merge(kb_dir, f"wiki/creators/{slug}.md", head + body))
+        for slug, members in sorted(topics.items()):
+            changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
+        changes += self._indexes(kb, by_creator, topics, names)
+        return tuple(changes)
+
+    def _topic(
+        self, kb_dir: Path, slug: str, name: str, members: list[VideoRecord], llm: Llm | None
+    ) -> FileChange:
+        rel = f"wiki/topics/{slug}.md"
+        path = kb_dir / rel
+        old_fm, _ = split_frontmatter(path.read_text()) if path.exists() else ({}, "")
+        old_extra: Mapping[str, Any] = old_fm.get("x-mkb-wiki") or {}  # pyright: ignore[reportAssignmentType]
+        inputs = fingerprint(*sorted(r.model_dump_json(include={"key", "summary"}) for r in members))
+        synth_md: str | None = None
+        synthesized_by = old_extra.get("synthesized_by")
+        inputs_sha = old_extra.get("inputs_sha")
+        if llm is not None and inputs != inputs_sha:
+            try:
+                synth_md = self._synthesize(llm, name, members)
+                synthesized_by, inputs_sha = f"{llm.version()}+prompt:{WIKI_VERSION}", inputs
+            except ItemError as e:
+                self.errors.append(f"{rel}: synthesis kept previous version ({type(e).__name__})")
+        if synth_md is None and not path.exists():
+            synth_md = "*Not synthesized yet: run `mkb wiki <kb>` with an LLM configured.*"
+        creators = {r.attribution.creator.handle for r in members}
+        posted = sorted(r.attribution.posted_at.date().isoformat() for r in members)
+        extra: dict[str, Any] = {
+            "members": len(members),
+            "creators": len(creators),
+            "first_posted": posted[0],
+            "last_posted": posted[-1],
+        }
+        if inputs_sha:
+            extra |= {"inputs_sha": inputs_sha, "synthesized_by": synthesized_by}
+        head = _page(
+            "Topic",
+            name.capitalize(),
+            f"What {len(creators)} creators in this KB say about {name}.",
+            members,
+            "../..",
+            extra,
+        )
+        body = ""
+        if synth_md is not None:
+            body += f"<!-- mkb:synthesis -->\n{synth_md}\n<!-- /mkb:synthesis -->\n\n"
+        body += _auto(f"## Videos ({len(members)})\n\n{_table(members, '..')}")
+        if not path.exists():
+            body += "\n## My notes\n\n"
+        return self._merge(kb_dir, rel, head + body)
+
+    def _synthesize(self, llm: Llm, name: str, members: list[VideoRecord]) -> str:
+        lines = [f"Subject: {name}", "<videos>"]
+        for r in members:
+            s = r.summary
+            assert s is not None
+            lines.append(
+                f"- id: {r.attribution.video_id} | {r.attribution.creator.handle} | "
+                f"{r.attribution.posted_at.date().isoformat()}\n  summary: {s.summary}"
+            )
+            lines += [f"  point ({p.at:.0f}s): {p.text}" for p in s.key_points]
+            lines += [f"  claim ({c.at:.0f}s, {c.kind}): {c.text}" for c in s.claims]
+        lines.append("</videos>")
+        req = LlmRequest(
+            system=env().get_template("wiki_system.md.j2").render(),
+            user="\n".join(lines),
+            purpose="wiki",
+            max_tokens=2500,
+        )
+        members_ids = {r.attribution.video_id for r in members}
+        got = llm.complete(req, CheckedSynthesis, context={"members": members_ids}).value
+        return _synthesis_md(got, {r.attribution.video_id: r for r in members})
+
+    def _merge(self, kb_dir: Path, rel: str, generated: str) -> FileChange:
+        path = kb_dir / rel
+        existing = path.read_text() if path.exists() else None
+        return FileChange(path=rel, content=merge_regions(existing, generated).encode(), kind="wiki")
+
+    def _indexes(
+        self,
+        kb: KbSnapshot,
+        creators: Mapping[str, list[VideoRecord]],
+        topics: Mapping[str, list[VideoRecord]],
+        names: Mapping[str, Counter[str]],
+    ) -> list[FileChange]:
+        tl = [
+            f"* [{names[s].most_common(1)[0][0].capitalize()}](topics/{s}.md) - {len(m)} videos"
+            for s, m in sorted(topics.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        ]
+        cl = [
+            f"* [{m[0].attribution.creator.handle}](creators/{s}.md) - {len(m)} videos"
+            for s, m in sorted(creators.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        ]
+        text = (
+            f"# {kb.title}: wiki\n\nCompiled pages. Video notes are in [../videos/](../videos/index.md).\n\n"
+            f"## Topics\n\n{chr(10).join(tl) or '*None yet (needs 2+ videos per topic).*'}\n\n"
+            f"## Creators\n\n{chr(10).join(cl) or '*None yet.*'}\n"
+        )
+        return [FileChange(path="wiki/index.md", content=text.encode(), kind="wiki")]
