@@ -1,4 +1,4 @@
-# Videos
+# Notes
 
 {% for month, rows in months %}
 ## {{ month }}
@@ -6,5 +6,5 @@
 {% for r in rows %}* [{{ r.title }}]({{ r.path }}) - {{ r.handle }}{% if r.gone %} (unavailable){% endif %}
 {% endfor %}
 {%- else %}
-*No videos yet.*
+*No notes yet.*
 {% endfor %}

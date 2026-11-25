@@ -43,7 +43,7 @@ def test_frontmatter_has_okf_fields_and_links_resolve(tmp_path: Path) -> None:
     w = KbWriter(tmp_path, T0)
     w.apply([c for r in VARIANTS.values() for c in (render_note(r, "fitness"), render_sidecar(r))])
     (tmp_path / "index.md").write_text("---\nokf_version: '0.3'\ntitle: t\n---\n")
-    for p in (tmp_path / "videos").rglob("*.md"):
+    for p in (tmp_path / "notes").rglob("*.md"):
         fm, body = split_frontmatter(p.read_text())
         assert fm["type"] == "Video" and fm["title"] and fm["resource"].startswith("https://www.tiktok.com/")
         assert "[[" not in body

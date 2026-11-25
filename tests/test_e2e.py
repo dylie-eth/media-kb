@@ -56,6 +56,9 @@ def test_full_run_builds_a_valid_kb(project: Path) -> None:
     assert "## Timeline" in body and "[^v7300000000000000001]" in body
     # wiki: topic pages exist for shared topics, creator pages for every creator
     assert (kb / "wiki/topics/creatine.md").exists() and (kb / "wiki/creators/liftlab.md").exists()
+    assert (kb / "notes/index.md").is_file() and (kb / "wiki/topics/index.md").is_file()
+    assert (kb / "wiki/creators/index.md").is_file() and (kb / "wiki/syntheses/index.md").is_file()
+    assert speech.note_relpath().startswith("notes/")
     assert len(read_manifest(kb)) == 3
     # nothing heavy left behind; media never enters the KB
     assert not any((project / "tmp").rglob("*.*"))

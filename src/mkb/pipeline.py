@@ -76,6 +76,7 @@ from mkb.models import (
     VideoSummary,
 )
 from mkb.pacing import Breaker, Pacer
+from mkb.paths import find_sidecar
 from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
 from mkb.state import StateStore
@@ -356,7 +357,7 @@ class Run:
 
     # ------------------------------------------------------------ one video
     def _sidecar(self, item: ItemState, kb_dir: Path) -> Path | None:
-        return next(iter(sorted((kb_dir / "videos").glob(f"*/{item.discovered.video_id}.json"))), None)
+        return find_sidecar(kb_dir, item.discovered.video_id)
 
     def _find_sidecar(self, item: ItemState) -> VideoRecord | None:
         dirs = [self.kb_dir, *sorted(d for d in self.settings.project.kbs_dir.glob("*") if d != self.kb_dir)]
@@ -589,7 +590,7 @@ class Run:
     # ------------------------------------------------------------ finalize
     def snapshot(self) -> KbSnapshot:
         cfg = self.settings.kb(self.kb)
-        recs = read_records(self.kb_dir) if (self.kb_dir / "videos").exists() else []
+        recs = read_records(self.kb_dir)
         statuses = {i.key: i.status for i in self.store.items(self.kb)}
         return KbSnapshot(
             name=self.kb,

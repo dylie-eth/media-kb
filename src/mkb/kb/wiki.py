@@ -19,6 +19,7 @@ from mkb.kb.render import GENERATED_AT, source_id, title_of, topic_slug
 from mkb.kb.timeline import mmss
 from mkb.kb.write import merge_regions
 from mkb.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
+from mkb.paths import NOTES
 from mkb.protocols import Llm
 from mkb.types import DataPolicy, Lane
 
@@ -133,7 +134,7 @@ class MkbCompiler:
             changes.append(self._merge(kb_dir, f"wiki/creators/{slug}.md", head + body))
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
-        changes += self._indexes(kb, by_creator, topics, names)
+        changes += self._indexes(kb, kb_dir, by_creator, topics, names)
         return tuple(changes)
 
     def _topic(
@@ -211,21 +212,55 @@ class MkbCompiler:
     def _indexes(
         self,
         kb: KbSnapshot,
+        kb_dir: Path,
         creators: Mapping[str, list[VideoRecord]],
         topics: Mapping[str, list[VideoRecord]],
         names: Mapping[str, Counter[str]],
     ) -> list[FileChange]:
-        tl = [
-            f"* [{names[s].most_common(1)[0][0].capitalize()}](topics/{s}.md) - {len(m)} videos"
-            for s, m in sorted(topics.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-        ]
-        cl = [
-            f"* [{m[0].attribution.creator.handle}](creators/{s}.md) - {len(m)} videos"
-            for s, m in sorted(creators.items(), key=lambda kv: (-len(kv[1]), kv[0]))
-        ]
-        text = (
-            f"# {kb.title}: wiki\n\nCompiled pages. Video notes are in [../videos/](../videos/index.md).\n\n"
-            f"## Topics\n\n{chr(10).join(tl) or '*None yet (needs 2+ videos per topic).*'}\n\n"
-            f"## Creators\n\n{chr(10).join(cl) or '*None yet.*'}\n"
+        topic_rows = sorted(topics.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        creator_rows = sorted(creators.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        none_topics = "*None yet (needs 2+ videos per topic).*"
+        none_creators = "*None yet.*"
+
+        def topic_line(slug: str, members: list[VideoRecord], prefix: str) -> str:
+            title = names[slug].most_common(1)[0][0].capitalize()
+            return f"* [{title}]({prefix}{slug}.md) - {len(members)} videos"
+
+        def creator_line(slug: str, members: list[VideoRecord], prefix: str) -> str:
+            handle = members[0].attribution.creator.handle
+            return f"* [{handle}]({prefix}{slug}.md) - {len(members)} videos"
+
+        tl = [topic_line(s, m, "") for s, m in topic_rows]
+        cl = [creator_line(s, m, "") for s, m in creator_rows]
+        topics_md = "# Topics\n\n" + (chr(10).join(tl) or none_topics) + "\n"
+        creators_md = "# Creators\n\n" + (chr(10).join(cl) or none_creators) + "\n"
+        wiki = (
+            f"# {kb.title}: wiki\n\n"
+            f"Compiled pages. Video notes are in [../{NOTES}/](../{NOTES}/index.md).\n\n"
+            "## Topics\n\nSee [all topics](topics/index.md).\n\n"
+            + (chr(10).join(topic_line(s, m, "topics/") for s, m in topic_rows) or none_topics)
+            + "\n\n## Creators\n\nSee [all creators](creators/index.md).\n\n"
+            + (chr(10).join(creator_line(s, m, "creators/") for s, m in creator_rows) or none_creators)
+            + "\n\n## Syntheses\n\nSaved answers live in [syntheses/](syntheses/index.md).\n"
         )
-        return [FileChange(path="wiki/index.md", content=text.encode(), kind="wiki")]
+        return [
+            FileChange(path="wiki/index.md", content=wiki.encode(), kind="wiki"),
+            FileChange(path="wiki/topics/index.md", content=topics_md.encode(), kind="wiki"),
+            FileChange(path="wiki/creators/index.md", content=creators_md.encode(), kind="wiki"),
+            self._syntheses_index(kb_dir),
+        ]
+
+    def _syntheses_index(self, kb_dir: Path) -> FileChange:
+        folder = kb_dir / "wiki/syntheses"
+        pages = sorted(p for p in folder.glob("*.md") if p.name != "index.md") if folder.exists() else []
+        items: list[str] = []
+        for page in pages:
+            fm, _ = split_frontmatter(page.read_text())
+            title = str(fm.get("title") or page.stem)
+            items.append(f"* [{title}]({page.name})")
+        body = (
+            "# Syntheses\n\n"
+            "Saved answers (`type: Synthesis`). The ask skill writes new pages here.\n\n"
+            + _auto("\n".join(items) or "*None yet.*")
+        )
+        return self._merge(kb_dir, "wiki/syntheses/index.md", body)

@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from mkb.paths import note_relpath as format_note_relpath
 from mkb.states import Status
 from mkb.types import (
     DataPolicy,
@@ -573,7 +574,7 @@ class VideoRecord(Frozen):
     provenance: Provenance
 
     def note_relpath(self) -> str:
-        return f"videos/{self.meta.posted_at.year}/{self.attribution.video_id}.md"
+        return format_note_relpath(self.meta.posted_at.year, self.attribution.video_id)
 
     def sidecar_relpath(self) -> str:
         return self.note_relpath().removesuffix(".md") + ".json"

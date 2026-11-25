@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 from pathlib import Path
 from typing import Any, ClassVar
@@ -11,11 +10,11 @@ from typing import Any, ClassVar
 from mkb.config import Secrets, Settings
 from mkb.errors import ProviderUnavailable
 from mkb.models import Document, IndexReport, MetaFilter, SearchHit, SearchQuery
+from mkb.paths import NOTE_FILE, NOTES, QMD_MASK, migrate_videos_dir
 from mkb.proc import run
 from mkb.types import DataPolicy, KbName, Lane
 
-MASK = "index.md,videos/**/*.md,wiki/**/*.md"  # log.md and manifest are not search documents
-_VIDEO_FILE = re.compile(r"videos/\d{4}/(\d{15,20})\.md$")
+# log.md and manifest are not search documents (see QMD_MASK in mkb.paths)
 
 
 def filter_json(filters: tuple[MetaFilter, ...]) -> str | None:
@@ -52,18 +51,21 @@ class QmdIndex:
 
     def sync(self, kb: KbName, kb_dir: Path, description: str, *, embed: bool = True) -> IndexReport:
         t0 = time.monotonic()
+        migrate_videos_dir(kb_dir)
         self.ensure_index()
         shown = run(["qmd", "collection", "show", kb], timeout=60, cwd=self.root, check=False)
         if shown.returncode != 0:
-            self._qmd("collection", "add", str(kb_dir.resolve()), "--name", kb, "--mask", MASK, timeout=300)
+            self._qmd(
+                "collection", "add", str(kb_dir.resolve()), "--name", kb, "--mask", QMD_MASK, timeout=300
+            )
             self._qmd(
                 "context", "add", f"qmd://{kb}", description or f"TikTok knowledgebase {kb}", timeout=60
             )
             self._qmd(
                 "context",
                 "add",
-                f"qmd://{kb}/videos",
-                "One note per video: summary + full timeline",
+                f"qmd://{kb}/{NOTES}",
+                "One note per video, grouped by posted year: summary + full timeline",
                 timeout=60,
             )
             self._qmd(
@@ -94,7 +96,7 @@ class QmdIndex:
         for r in rows:
             file = str(r.get("file", ""))
             kb, _, path = file.removeprefix("qmd://").partition("/")
-            m = _VIDEO_FILE.search(path)
+            m = NOTE_FILE.search(path)
             hits.append(
                 SearchHit(
                     kb=kb,

@@ -14,6 +14,7 @@ from mkb import __version__
 from mkb.fsutil import dump_yaml
 from mkb.kb.timeline import merge_timeline, mmss
 from mkb.models import FileChange, KbSnapshot, ManifestRow, RunReport, Timeline, VideoRecord
+from mkb.paths import NOTES
 from mkb.states import Status
 from mkb.types import Gap
 
@@ -250,15 +251,15 @@ def render_indexes(snap: KbSnapshot, config_sha: str, min_topic_videos: int = 2)
         months[r.attribution.posted_at.strftime("%Y-%m")].append(
             {
                 "title": title_of(r),
-                "path": r.note_relpath().removeprefix("videos/"),
+                "path": r.note_relpath().removeprefix(f"{NOTES}/"),
                 "handle": r.attribution.creator.handle,
                 "gone": r.attribution.availability.status == "gone",
             }
         )
-    vids = _env().get_template("videos_index.md.j2").render(months=sorted(months.items(), reverse=True))
+    vids = _env().get_template("notes_index.md.j2").render(months=sorted(months.items(), reverse=True))
     return [
         FileChange(path="index.md", content=root.encode(), kind="index"),
-        FileChange(path="videos/index.md", content=vids.encode(), kind="index"),
+        FileChange(path=f"{NOTES}/index.md", content=vids.encode(), kind="index"),
     ]
 
 

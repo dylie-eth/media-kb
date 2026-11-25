@@ -78,14 +78,14 @@ def test_scene_detection_and_sampling_on_a_real_clip(clips: Path, tmp_path: Path
 
 PLANTED = {
     "empty qmd list": (
-        "videos/2025/1.md",
+        "notes/2025/1.md",
         "---\ntype: Video\ntitle: t\nqmd:\n  metadata:\n    hashtags: []\n---\nx\n",
     ),
     "wikilink": ("wiki/a.md", "---\ntype: Topic\ntitle: t\n---\nsee [[b]]\n"),
-    "media file": ("videos/x.mp4", ""),
+    "media file": ("notes/x.mp4", ""),
     "bad citation": (
         "wiki/c.md",
-        "---\ntype: Topic\ntitle: t\nsources:\n- id: v1\n  resource: ../videos/nope.md\n---\nx[^v2]\n",
+        "---\ntype: Topic\ntitle: t\nsources:\n- id: v1\n  resource: ../notes/nope.md\n---\nx[^v2]\n",
     ),
     "missing type": ("wiki/d.md", "---\ntitle: t\n---\nx\n"),
     "nested metadata": (
@@ -101,6 +101,25 @@ def test_validate_catches_every_planted_problem(tmp_path: Path) -> None:
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text)
     found = "\n".join(str(p) for p in validate_bundle(tmp_path))
-    for needle in ("empty", "wikilink", "media file", "[^v2]", "missing `type`", "videos/x.mp4"):
+    for needle in ("empty", "wikilink", "media file", "[^v2]", "missing `type`", "notes/x.mp4"):
         assert needle in found, (needle, found)
     assert "wiki/e.md" in found
+
+
+def test_legacy_videos_dir_renames_to_notes(tmp_path: Path) -> None:
+    from mkb.kb.manifest import read_records
+    from mkb.paths import migrate_videos_dir
+    from tests.records import variants
+
+    rec = next(iter(variants().values()))
+    year = rec.meta.posted_at.year
+    folder = tmp_path / "videos" / str(year)
+    folder.mkdir(parents=True)
+    (folder / f"{rec.attribution.video_id}.json").write_text(rec.model_dump_json())
+    assert migrate_videos_dir(tmp_path) is True
+    assert (tmp_path / "notes" / str(year) / f"{rec.attribution.video_id}.json").is_file()
+    assert not (tmp_path / "videos").exists()
+    assert migrate_videos_dir(tmp_path) is False
+    got = read_records(tmp_path)
+    assert [r.attribution.video_id for r in got] == [rec.attribution.video_id]
+    assert rec.note_relpath().startswith("notes/")
