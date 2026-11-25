@@ -238,13 +238,17 @@ def retry(
 
 
 @app.command()
-def reprocess(kb: KbArg, limit: Annotated[int | None, typer.Option()] = None) -> None:
+def reprocess(
+    kb: KbArg,
+    limit: Annotated[int | None, typer.Option()] = None,
+    index: Annotated[bool, typer.Option(help="Update the qmd index afterwards.")] = True,
+) -> None:
     """Requeue every done item and process again. Stages whose fingerprints still match are reused
     (no download, no model call); only stale stages re-run. See `mkb stale` first."""
     settings, _ = _load()
     n = requeue(kb, settings, statuses=[Status.DONE])
     out.print(f"{n} items requeued")
-    _run(kb, RunOptions(collect=False, limit=limit, command="reprocess"))
+    _run(kb, RunOptions(collect=False, limit=limit, index=index, command="reprocess"))
 
 
 @app.command()
