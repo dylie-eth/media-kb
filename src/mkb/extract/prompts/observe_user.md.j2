@@ -1,0 +1,4 @@
+Caption (only for the spelling of names): {{ meta.caption | tojson }}
+Frames:
+{% for f in frames %}{{ loop.index }}. t={{ "%.1f"|format(f.t_s) }} s, scene {{ f.scene_idx }}: [image {{ loop.index }}]
+{% endfor %}

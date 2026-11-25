@@ -1,0 +1,250 @@
+"""Pure functions at the boundaries: parsing, classification, config, timeline invariants, redaction."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from mkb.collectors.export import export_links
+from mkb.collectors.gallerydl import parse_dump
+from mkb.config import load_secrets, load_settings
+from mkb.errors import (
+    POLICY,
+    Blocked,
+    ConfigError,
+    ErrorClass,
+    ExtractorBroken,
+    IllegalTransition,
+    NetworkError,
+    PolicyError,
+    RateLimited,
+    Unavailable,
+    UnknownItemError,
+    classify,
+)
+from mkb.extract.captions import parse_cues
+from mkb.kb.timeline import merge_timeline
+from mkb.models import CollectionRef, Discovered, FrameObs, MetaFilter, SceneCut, Segment
+from mkb.progress import redact
+from mkb.search.qmd import filter_json
+from mkb.states import TRANSITIONS, Status, check_transition
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+REF = CollectionRef(kb="kb", source_id="src", source_kind="collection", discovered_via="t")
+
+
+# ---------------------------------------------------------------- states and errors
+
+
+def test_every_status_has_transitions_and_illegal_ones_raise() -> None:
+    assert set(TRANSITIONS) == set(Status)
+    with pytest.raises(IllegalTransition):
+        check_transition(Status.PENDING, Status.DONE)  # must pass through processing
+    check_transition(Status.PENDING, Status.PROCESSING)
+
+
+@pytest.mark.parametrize(
+    ("message", "cls"),
+    [
+        ("HTTP Error 429: Too Many Requests", RateLimited),
+        ("ERROR: [TikTok] 123: HTTP Error 403: Forbidden", Blocked),
+        ("ERROR: Video not available, status code 10204", Unavailable),
+        ("This video is private", Unavailable),
+        ("Connection reset by peer", NetworkError),
+        ("Unsupported URL: https://x", ExtractorBroken),
+        ("something odd happened", UnknownItemError),
+    ],
+)
+def test_classify_maps_tool_messages_to_error_classes(message: str, cls: type) -> None:
+    assert isinstance(classify(RuntimeError(message)), cls)
+
+
+def test_policy_covers_every_class_and_rate_limits_trip_the_breaker() -> None:
+    assert set(POLICY) == set(ErrorClass)
+    assert POLICY[ErrorClass.RATE_LIMITED].trips_breaker and POLICY[ErrorClass.BLOCKED].trips_breaker
+    assert not POLICY[ErrorClass.RATE_LIMITED].retry_in_stage  # never hammer a 429
+    assert POLICY[ErrorClass.UNAVAILABLE].gone
+
+
+# ---------------------------------------------------------------- config
+
+
+def _toml(tmp: Path, body: str) -> Path:
+    p = tmp / "mkb.toml"
+    p.write_text(body)
+    return p
+
+
+KB = '[kbs.kb]\ntitle = "K"\nsources = [{ id = "col", kind = "collection", url = "https://www.tiktok.com/@a/collection/x-1" }]\n'
+
+
+def test_defaults_toml_and_env_layering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    p = _toml(tmp_path, '[llm]\nsummary = "local"\n' + KB)
+    s = load_settings(p)
+    assert s.llm.summary == "local" and s.llm.vision == "local" and s.ratelimit.max_downloads_per_run == 300
+    monkeypatch.setenv("MKB_LLM__SUMMARY", "openrouter")
+    monkeypatch.setenv("MKB_RATELIMIT__MAX_DOWNLOADS_PER_RUN", "7")
+    s = load_settings(p)
+    assert s.llm.summary == "openrouter" and s.ratelimit.max_downloads_per_run == 7
+
+
+def test_local_only_forbids_hosted_targets(tmp_path: Path) -> None:
+    with pytest.raises(PolicyError):
+        load_settings(_toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nsummary = "openrouter"\n' + KB))
+
+
+def test_liked_and_saved_sources_need_cookies(tmp_path: Path) -> None:
+    body = '[kbs.kb]\ntitle = "K"\nsources = [{ id = "mine", kind = "saved", user = "@me" }]\n'
+    with pytest.raises(ConfigError, match="cookies"):
+        load_settings(_toml(tmp_path, body))
+    ok = load_settings(_toml(tmp_path, '[network]\ncookies_file = "~/c.txt"\n' + body))
+    assert ok.network.cookies_file is not None and "~" not in str(ok.network.cookies_file)
+
+
+def test_unknown_keys_and_bad_values_name_the_key(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="ratelimit"):
+        load_settings(_toml(tmp_path, "[ratelimit]\nbreaker_threshold = 0\n" + KB))
+    with pytest.raises(ConfigError):
+        load_settings(_toml(tmp_path, "[llm]\nvisoin = 'local'\n" + KB))
+
+
+def test_secrets_come_only_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(
+        "MKB_OPENROUTER_API_KEY", "sk-or-v1-" + "abcdef" * 3
+    )  # built, so the key scanner stays quiet
+    sec = load_secrets()
+    assert sec.openrouter_api_key is not None
+    assert "abcdef" not in repr(sec) and "abcdef" not in str(sec.openrouter_api_key)
+
+
+# ---------------------------------------------------------------- source parsers
+
+
+def test_export_links_reads_favorites_oldest_first_without_duplicates() -> None:
+    data = {
+        "Activity": {
+            "Favorite Videos": {
+                "FavoriteVideoList": [
+                    {
+                        "Date": "2024-05-02 10:00:00",
+                        "Link": "https://www.tiktokv.com/share/video/7360000000000000002/",
+                    },
+                    {
+                        "Date": "2024-05-01 10:00:00",
+                        "Link": "https://www.tiktokv.com/share/video/7360000000000000001/",
+                    },
+                    {
+                        "Date": "2024-05-03 10:00:00",
+                        "Link": "https://www.tiktokv.com/share/video/7360000000000000001/",
+                    },
+                ]
+            },
+            "Like List": {
+                "ItemFavoriteList": [{"date": "2024-01-01", "link": "https://x/video/7360000000000000009/"}]
+            },
+        }
+    }
+    links = export_links(data, ("favorites",))
+    assert [link[-20:-1] for link in links] == ["7360000000000000001", "7360000000000000002"]
+    assert len(export_links(data, ("favorites", "liked"))) == 3
+
+
+def test_gallerydl_dump_yields_unique_items_with_metadata() -> None:
+    kw = {
+        "id": "7360000000000000005",
+        "desc": "Leg day #gym",
+        "createTime": 1714557600,
+        "author": {"uniqueId": "liftlab", "id": "9"},
+        "stats": {"playCount": 10, "diggCount": 2},
+    }
+    msgs = [
+        [2, kw],
+        [3, "https://v16.tiktokcdn.com/x.mp4", kw],
+        [3, "https://v16/y.mp3", kw],
+        [6, "https://www.tiktok.com/@a/photo/7360000000000000006", {}],
+        ["junk"],
+    ]
+    items = parse_dump(msgs, lambda pos: REF.model_copy(update={"position": pos}), NOW)
+    assert [d.video_id for d in items] == ["7360000000000000005", "7360000000000000006"]
+    first = items[0]
+    assert first.creator is not None and first.creator.handle == "@liftlab"
+    assert first.hashtags == ("gym",) and first.stats is not None and first.stats.likes == 2
+    assert items[1].kind == "photo"
+
+
+def test_ytdlp_entry_parsing_handles_flat_and_full_entries() -> None:
+    flat = {"id": "7360000000000000007", "url": "https://www.tiktok.com/@coach/video/7360000000000000007"}
+    d = Discovered.from_ytdlp_entry(flat, REF, NOW)
+    assert d.key == "tiktok:7360000000000000007" and d.posted_at is None
+    full = {**flat, "uploader": "coach", "timestamp": 1714557600, "description": "Hi #A #b", "like_count": 5}
+    d = Discovered.from_ytdlp_entry(full, REF, NOW)
+    assert d.creator is not None and d.creator.handle == "@coach" and d.hashtags == ("a", "b")
+
+
+def test_vtt_cues_parse_to_segments() -> None:
+    vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nHello there\n\n00:00:02.500 --> 00:00:05.000\nGeneral <b>Kenobi</b>\n"
+    segs = parse_cues(vtt)
+    assert [(s.start_s, s.end_s) for s in segs] == [(0.0, 2.5), (2.5, 5.0)]
+    assert segs[1].text == "General Kenobi"
+
+
+# ---------------------------------------------------------------- timeline (property-based)
+
+times = st.floats(min_value=-5, max_value=200, allow_nan=False)
+
+
+@given(
+    duration=st.floats(min_value=0, max_value=180, allow_nan=False),
+    seg_starts=st.lists(times, max_size=12),
+    obs=st.lists(st.tuples(times, st.text(min_size=1, max_size=20)), max_size=10),
+)
+def test_timeline_is_sorted_and_inside_the_video(
+    duration: float, seg_starts: list[float], obs: list[tuple[float, str]]
+) -> None:
+    segs = [
+        Segment(start_s=max(t, 0), end_s=max(t, 0) + 2, text=f"line {i}.")
+        for i, t in enumerate(sorted(seg_starts))
+    ]
+    scenes = [SceneCut(index=0, start_s=0, end_s=duration)]
+    fobs = [
+        FrameObs(t=max(t, 0), scene=0, description=f"d{i}", on_screen_text=(txt,))
+        for i, (t, txt) in enumerate(obs)
+    ]
+    tl = merge_timeline(duration, segs, scenes, fobs)
+    ts = [e.t for e in tl.events]
+    assert [int(t) for t in ts] == sorted(int(t) for t in ts)  # display order: by second, scene first
+    assert all(0 <= e.t <= max(duration, 0) + 0.05 for e in tl.events)
+    assert all(e.until is None or e.until >= e.t - 0.05 for e in tl.events)
+
+
+# ---------------------------------------------------------------- search filter + redaction
+
+
+def test_filter_json_wraps_multiple_conditions_in_and() -> None:
+    one = filter_json((MetaFilter(field="creator", operator="eq", value="@a"),))
+    assert one == '{"field": "creator", "operator": "eq", "value": "@a"}'
+    two = filter_json(
+        (
+            MetaFilter(field="creator", operator="eq", value="@a"),
+            MetaFilter(field="posted_ym", operator="gte", value=202501),
+        )
+    )
+    assert two is not None and two.startswith('{"operator": "and"')
+    assert filter_json(()) is None
+
+
+def test_redact_masks_keys_and_cookie_values() -> None:
+    line = (
+        "key "
+        + "sk-or-v1-"
+        + "0123456789abcdef"
+        + " cookie sessionid=abc123def; msToken=zzz Authorization: Bearer x"
+    )
+    out = redact(line, ["supersecretvalue"])
+    assert "0123456789abcdef" not in out and "abc123def" not in out and "zzz" not in out
+    assert redact("my supersecretvalue here", ["supersecretvalue"]) == "my *** here"

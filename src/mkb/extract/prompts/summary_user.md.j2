@@ -1,0 +1,19 @@
+<video>
+platform: tiktok
+creator: {{ meta.creator.handle }}{% if meta.creator.display_name %} ({{ meta.creator.display_name }}){% endif %}
+posted: {{ meta.posted_at.date().isoformat() }}
+duration_s: {{ "%.1f"|format(meta.duration_s or 0) }}
+kind: {{ meta.kind }}
+caption: {{ meta.caption | tojson }}
+hashtags: {{ meta.hashtags | join(", ") or "none" }}
+music: {{ meta.music_title or "none" }}
+speech: {{ transcript.source }}{% if transcript.language %}, {{ transcript.language }}{% endif %}
+</video>
+
+<timeline>
+{% for e in timeline.events -%}
+[{{ "%.1f"|format(e.t) }}] {{ e.kind }}: {{ e.text }}
+{% endfor -%}
+</timeline>
+
+Write the study note for this video.
