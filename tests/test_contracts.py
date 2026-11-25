@@ -7,11 +7,11 @@ import shutil
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from mkb.collectors.export import ExportCollector
 from mkb.collectors.local import LocalFileDownloader, LocalFilesCollector, UrlListCollector
-from mkb.config import Settings, load_secrets
+from mkb.config import Secrets, Settings, load_secrets
 from mkb.errors import RateLimited, ValidationFailed
 from mkb.fsutil import Workspace
 from mkb.kb.render import render_note, render_sidecar
@@ -32,6 +32,7 @@ from mkb.models import (
 from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.search.qmd import QmdIndex
 from mkb.testing.fakes import FAKE, FakeCollector, FakeDownloader, FakeLlm, FakeTranscriber
+from mkb.types import DataPolicy
 from tests.fake_openai import Script, serve
 from tests.records import T0, record, summary
 
@@ -168,6 +169,32 @@ def test_openai_compat_llm_repairs_once_then_fails() -> None:
 def test_openai_compat_llm_maps_429_to_rate_limited() -> None:
     with serve(Script([(429, "slow down")])) as url, pytest.raises(RateLimited):
         _real(url).complete(REQ, Answer)
+
+
+def _hosted(settings: Settings, base_url: str) -> OpenAICompatLlm:
+    sec = Secrets(openrouter_api_key=SecretStr("test-" + "key"))
+    llm = OpenAICompatLlm(settings, sec, target="openrouter", base_url=base_url)
+    llm._client = llm._client.with_options(max_retries=0)  # pyright: ignore[reportPrivateUsage]
+    return llm
+
+
+def test_openrouter_omits_zdr_by_default() -> None:
+    script = Script([(200, '{"answer": "yes", "n": 1}')])
+    with serve(script) as url:
+        llm = _hosted(S, url)
+        assert llm.data_policy is DataPolicy.HOSTED
+        llm.complete(REQ, Answer)
+    assert "provider" not in script.requests[0]
+
+
+def test_openrouter_sends_zdr_when_enabled() -> None:
+    settings = Settings.model_validate({"llm": {"zdr": True}})
+    script = Script([(200, '{"answer": "yes", "n": 1}')])
+    with serve(script) as url:
+        llm = _hosted(settings, url)
+        assert llm.data_policy is DataPolicy.ZDR
+        llm.complete(REQ, Answer)
+    assert script.requests[0]["provider"] == {"zdr": True, "data_collection": "deny"}
 
 
 def test_fake_llm_is_an_llm() -> None:

@@ -1,6 +1,6 @@
 """One OpenAI-compatible client for every model endpoint (ADR-029). The only module that imports openai.
 
-Hosted vs local is data in ENDPOINTS, not profile machinery: core code only sees the LlmTarget literal."""
+Hosted vs local is data on the Endpoint (llm.zdr opts into ZDR), not profile machinery."""
 
 from __future__ import annotations
 
@@ -36,19 +36,22 @@ class Endpoint:
 LOCAL_PORT: Final = 8765
 ENDPOINTS: Final[Mapping[LlmTarget, Endpoint]] = {
     "local": Endpoint(f"http://127.0.0.1:{LOCAL_PORT}/v1", DataPolicy.LOCAL, Lane.GPU, needs_key=False),
-    # ZDR is enforced on every request, not left to account settings.
-    "openrouter": Endpoint(
+}
+
+
+def openrouter_endpoint(*, zdr: bool) -> Endpoint:
+    extra: dict[str, Any] = {"reasoning": {"effort": "low"}, "usage": {"include": True}}
+    if zdr:
+        extra["provider"] = {"zdr": True, "data_collection": "deny"}
+    return Endpoint(
         "https://openrouter.ai/api/v1",
-        DataPolicy.ZDR,
+        DataPolicy.ZDR if zdr else DataPolicy.HOSTED,
         Lane.NET,
         needs_key=True,
-        extra_body={
-            "provider": {"zdr": True, "data_collection": "deny"},
-            "reasoning": {"effort": "low"},
-            "usage": {"include": True},
-        },
-    ),
-}
+        extra_body=extra,
+    )
+
+
 # USD per million tokens (input, output), used when the endpoint reports no cost.
 PRICES: Final[Mapping[str, tuple[float, float]]] = {
     "anthropic/claude-haiku-5.5": (0.10, 0.50),
@@ -69,7 +72,7 @@ class OpenAICompatLlm:
         timeout_s: float = 120.0,
     ) -> None:
         self.endpoint = target
-        self._ep = ENDPOINTS[target]
+        self._ep = ENDPOINTS[target] if target == "local" else openrouter_endpoint(zdr=settings.llm.zdr)
         self.model = settings.llm.local_model if target == "local" else settings.llm.openrouter_model
         key = secrets.openrouter_api_key.get_secret_value() if secrets.openrouter_api_key else None
         if self._ep.needs_key and not key:

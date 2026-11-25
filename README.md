@@ -55,8 +55,9 @@ local_only = false
 
 [llm]
 vision  = "local"         # Qwen3-VL-4B via mlx_vlm.server, or "openrouter"
-summary = "openrouter"    # Claude Haiku with ZDR, or "local"
+summary = "openrouter"    # Claude Haiku 5.5, or "local"
 wiki    = "openrouter"
+# zdr    = false            # true: OpenRouter zero-data-retention routing
 
 [ratelimit]
 download_gap_s        = [5, 15]
@@ -120,7 +121,7 @@ The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is t
 ## Secrets and privacy
 
 - Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
-- Hosted calls go to OpenRouter with `provider.zdr = true`.
+- Hosted calls go to OpenRouter. The default model is `anthropic/claude-haiku-5.5`. Set `llm.zdr = true` (or `MKB_LLM__ZDR=true`) to require zero-data-retention providers.
 - Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. The writer, `scripts/guard.py`, and `mkb validate` all refuse media under `kbs/`.
 - Do not use your main TikTok account's cookies.
 

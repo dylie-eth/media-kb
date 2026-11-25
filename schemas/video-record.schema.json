@@ -231,6 +231,7 @@
     "DataPolicy": {
       "enum": [
         "local",
+        "hosted",
         "zdr"
       ],
       "title": "DataPolicy",

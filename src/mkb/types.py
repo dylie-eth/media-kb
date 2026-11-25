@@ -28,6 +28,7 @@ class Platform(StrEnum):
 
 class DataPolicy(StrEnum):
     LOCAL = "local"
+    HOSTED = "hosted"
     ZDR = "zdr"
 
 
