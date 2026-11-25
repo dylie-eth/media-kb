@@ -1,0 +1,882 @@
+# serializer version: 1
+# name: test_note_snapshot[captions]
+  '''
+  ---
+  type: Video
+  title: 'Creatine: 5 g a day, no loading phase needed'
+  description: A coach explains why 5 g of creatine monohydrate daily works without loading.
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000003
+  tags:
+  - creatine
+  - gym
+  - strength-training
+  status: stable
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000003
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000003
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000003'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000003
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: available
+      checked_at: '2026-03-14T15:09:26Z'
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: video
+    duration_s: 9.0
+    language: en
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: platform_captions
+    content_type: tutorial
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps: []
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 9.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      topics:
+      - creatine
+      - strength training
+      entities:
+      - Creatine monohydrate
+      content_type: tutorial
+      has_speech: true
+      language: en
+      kind: video
+      available: true
+      sources:
+      - favorites
+  ---
+  
+  # Creatine: 5 g a day, no loading phase needed
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:09 · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000003)[^v7430000000000000003]
+  
+  
+  ## Summary
+  
+  **TL;DR:** A coach explains why 5 g of creatine monohydrate daily works without loading.
+  
+  The coach says creatine is well studied. He recommends 5 g daily. Loading is optional.
+  
+  ### Key points
+  - Creatine is one of the most studied supplements. (0:00)
+  - Take 5 g every day with water. (0:04)
+  - On-screen text repeats the 5 g dose. (0:06)
+  
+  ### Claims
+  | Time | Claim | Kind |
+  |---|---|---|
+  | 0:04 | Creatine improves strength over time. | fact, hedged |
+  
+  ### Quotes
+  > "take five grams every day with water" (0:04)
+  
+  ### Topics and entities
+  - Topics: creatine, strength training
+  - Entities: Creatine monohydrate (product)
+  
+  
+  ## Timeline
+  
+  Speech: TikTok captions (en). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[0:00]** *scene:* A man holds a tub of creatine in a gym.
+  - **[0:00]** Creatine is one of the most studied supplements.
+  - **[0:04]** Take five grams every day with water.
+  - **[0:05]** *scene:* Close-up of a scoop.
+  - **[0:06–0:09]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000003]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---
+# name: test_note_snapshot[gone]
+  '''
+  ---
+  type: Video
+  title: 'Creatine: 5 g a day, no loading phase needed'
+  description: A coach explains why 5 g of creatine monohydrate daily works without loading.
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000006
+  tags:
+  - creatine
+  - gym
+  - strength-training
+  status: deprecated
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000006
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000006
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000006'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000006
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: gone
+      checked_at: '2026-03-14T15:09:26Z'
+      reason: video removed
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: video
+    duration_s: 9.0
+    language: en
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: stt
+    speech_s: 7.1
+    content_type: tutorial
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps: []
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 9.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      topics:
+      - creatine
+      - strength training
+      entities:
+      - Creatine monohydrate
+      content_type: tutorial
+      has_speech: true
+      language: en
+      kind: video
+      available: false
+      sources:
+      - favorites
+  ---
+  
+  # Creatine: 5 g a day, no loading phase needed
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:09 · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000006)[^v7430000000000000006]
+  
+  > **Unavailable:** this video was deleted or made private (video removed); the note keeps what was collected.
+  
+  
+  ## Summary
+  
+  **TL;DR:** A coach explains why 5 g of creatine monohydrate daily works without loading.
+  
+  The coach says creatine is well studied. He recommends 5 g daily. Loading is optional.
+  
+  ### Key points
+  - Creatine is one of the most studied supplements. (0:00)
+  - Take 5 g every day with water. (0:04)
+  - On-screen text repeats the 5 g dose. (0:06)
+  
+  ### Claims
+  | Time | Claim | Kind |
+  |---|---|---|
+  | 0:04 | Creatine improves strength over time. | fact, hedged |
+  
+  ### Quotes
+  > "take five grams every day with water" (0:04)
+  
+  ### Topics and entities
+  - Topics: creatine, strength training
+  - Entities: Creatine monohydrate (product)
+  
+  
+  ## Timeline
+  
+  Speech: speech-to-text (`parakeet-tdt-0.6b-v3`, en). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[0:00]** *scene:* A man holds a tub of creatine in a gym.
+  - **[0:00]** Creatine is one of the most studied supplements.
+  - **[0:04]** Take five grams every day with water.
+  - **[0:05]** *scene:* Close-up of a scoop.
+  - **[0:06–0:09]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000006]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---
+# name: test_note_snapshot[no_speech]
+  '''
+  ---
+  type: Video
+  title: 'Creatine: 5 g a day, no loading phase needed'
+  description: A coach explains why 5 g of creatine monohydrate daily works without loading.
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000002
+  tags:
+  - creatine
+  - gym
+  - strength-training
+  status: stable
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000002
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000002
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000002'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000002
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: available
+      checked_at: '2026-03-14T15:09:26Z'
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: video
+    duration_s: 9.0
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: none
+    speech_s: 0.0
+    content_type: tutorial
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps: []
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 9.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      topics:
+      - creatine
+      - strength training
+      entities:
+      - Creatine monohydrate
+      content_type: tutorial
+      has_speech: false
+      language: en
+      kind: video
+      available: true
+      sources:
+      - favorites
+  ---
+  
+  # Creatine: 5 g a day, no loading phase needed
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:09 · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000002)[^v7430000000000000002]
+  
+  
+  ## Summary
+  
+  **TL;DR:** A coach explains why 5 g of creatine monohydrate daily works without loading.
+  
+  The coach says creatine is well studied. He recommends 5 g daily. Loading is optional.
+  
+  ### Key points
+  - Creatine is one of the most studied supplements. (0:00)
+  - Take 5 g every day with water. (0:04)
+  - On-screen text repeats the 5 g dose. (0:06)
+  
+  ### Claims
+  | Time | Claim | Kind |
+  |---|---|---|
+  | 0:04 | Creatine improves strength over time. | fact, hedged |
+  
+  ### Quotes
+  > "take five grams every day with water" (0:04)
+  
+  ### Topics and entities
+  - Topics: creatine, strength training
+  - Entities: Creatine monohydrate (product)
+  
+  
+  ## Timeline
+  
+  Speech: none (no_speech). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[0:00]** *scene:* A man holds a tub of creatine in a gym.
+  - **[0:05]** *scene:* Close-up of a scoop.
+  - **[0:06–0:09]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000002]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---
+# name: test_note_snapshot[photo]
+  '''
+  ---
+  type: Video
+  title: 'Creatine: 5 g a day, no loading phase needed'
+  description: A coach explains why 5 g of creatine monohydrate daily works without loading.
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000004
+  tags:
+  - creatine
+  - gym
+  - strength-training
+  status: stable
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000004
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000004
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000004'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000004
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: available
+      checked_at: '2026-03-14T15:09:26Z'
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: photo
+    duration_s: 3.0
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: none
+    content_type: tutorial
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps: []
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 3.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      topics:
+      - creatine
+      - strength training
+      entities:
+      - Creatine monohydrate
+      content_type: tutorial
+      has_speech: false
+      language: en
+      kind: photo
+      available: true
+      sources:
+      - favorites
+  ---
+  
+  # Creatine: 5 g a day, no loading phase needed
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:03 · photo post · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000004)[^v7430000000000000004]
+  
+  
+  ## Summary
+  
+  **TL;DR:** A coach explains why 5 g of creatine monohydrate daily works without loading.
+  
+  The coach says creatine is well studied. He recommends 5 g daily. Loading is optional.
+  
+  ### Key points
+  - Creatine is one of the most studied supplements. (slide 1)
+  - Take 5 g every day with water. (slide 5)
+  - On-screen text repeats the 5 g dose. (slide 7)
+  
+  ### Claims
+  | Time | Claim | Kind |
+  |---|---|---|
+  | slide 5 | Creatine improves strength over time. | fact, hedged |
+  
+  ### Quotes
+  > "take five grams every day with water" (slide 5)
+  
+  ### Topics and entities
+  - Topics: creatine, strength training
+  - Entities: Creatine monohydrate (product)
+  
+  
+  ## Timeline
+  
+  Speech: none (no_audio). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[slide 1]** *scene:* A man holds a tub of creatine in a gym.
+  - **[slide 4]** *scene:* Close-up of a scoop.
+  - **[slide 4]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000004]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---
+# name: test_note_snapshot[speech]
+  '''
+  ---
+  type: Video
+  title: 'Creatine: 5 g a day, no loading phase needed'
+  description: A coach explains why 5 g of creatine monohydrate daily works without loading.
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000001
+  tags:
+  - creatine
+  - gym
+  - strength-training
+  status: stable
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000001
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000001
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000001'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000001
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: available
+      checked_at: '2026-03-14T15:09:26Z'
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: video
+    duration_s: 9.0
+    language: en
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: stt
+    speech_s: 7.1
+    content_type: tutorial
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps: []
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 9.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      topics:
+      - creatine
+      - strength training
+      entities:
+      - Creatine monohydrate
+      content_type: tutorial
+      has_speech: true
+      language: en
+      kind: video
+      available: true
+      sources:
+      - favorites
+  ---
+  
+  # Creatine: 5 g a day, no loading phase needed
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:09 · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000001)[^v7430000000000000001]
+  
+  
+  ## Summary
+  
+  **TL;DR:** A coach explains why 5 g of creatine monohydrate daily works without loading.
+  
+  The coach says creatine is well studied. He recommends 5 g daily. Loading is optional.
+  
+  ### Key points
+  - Creatine is one of the most studied supplements. (0:00)
+  - Take 5 g every day with water. (0:04)
+  - On-screen text repeats the 5 g dose. (0:06)
+  
+  ### Claims
+  | Time | Claim | Kind |
+  |---|---|---|
+  | 0:04 | Creatine improves strength over time. | fact, hedged |
+  
+  ### Quotes
+  > "take five grams every day with water" (0:04)
+  
+  ### Topics and entities
+  - Topics: creatine, strength training
+  - Entities: Creatine monohydrate (product)
+  
+  
+  ## Timeline
+  
+  Speech: speech-to-text (`parakeet-tdt-0.6b-v3`, en). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[0:00]** *scene:* A man holds a tub of creatine in a gym.
+  - **[0:00]** Creatine is one of the most studied supplements.
+  - **[0:04]** Take five grams every day with water.
+  - **[0:05]** *scene:* Close-up of a scoop.
+  - **[0:06–0:09]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000001]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---
+# name: test_note_snapshot[summary_gap]
+  '''
+  ---
+  type: Video
+  title: Creatine basics
+  description: 'Creatine basics #creatine #gym'
+  resource: https://www.tiktok.com/@fitcoach/video/7430000000000000005
+  tags:
+  - creatine
+  - gym
+  status: draft
+  generated:
+    by: mkb/0.1.0
+    at: '@@GENERATED_AT@@'
+  sources:
+  - id: v7430000000000000005
+    resource: https://www.tiktok.com/@fitcoach/video/7430000000000000005
+    title: TikTok video by @fitcoach, posted 2025-11-02
+    author: tiktok:@fitcoach
+    last_modified: '2025-11-02T18:30:00Z'
+  x-mkb-source:
+    platform: tiktok
+    video_id: '7430000000000000005'
+    canonical_url: https://www.tiktok.com/@fitcoach/video/7430000000000000005
+    posted_at: '2025-11-02T18:30:00Z'
+    collected_at: '2026-03-14T15:09:26Z'
+    availability:
+      status: available
+      checked_at: '2026-03-14T15:09:26Z'
+    rights_note: Creator retains all rights; personal research use.
+    creator:
+      handle: '@fitcoach'
+      profile_url: https://www.tiktok.com/@fitcoach
+    collections:
+    - kb: fitness
+      source_id: favorites
+      source_kind: collection
+      discovered_via: yt-dlp/2026.11.23
+      locator: https://www.tiktok.com/@me/collection/x
+      position: 1
+  x-mkb-media:
+    kind: video
+    duration_s: 9.0
+    language: en
+    hashtags:
+    - creatine
+    - gym
+    music: original sound
+    stats:
+      views: 50000
+      likes: 1200
+      comments: 30
+      as_of: '2026-03-14T15:09:26Z'
+    transcript_source: stt
+    speech_s: 7.1
+  x-mkb-provenance:
+    mkb_version: 0.1.0
+    schema_version: 1
+    run_id: 20260314T150926-abcdef
+    tools:
+      downloader:
+        name: yt-dlp
+        version: yt-dlp/2026.11.23
+        data_policy: local
+      summary:
+        name: openrouter
+        version: anthropic/claude-haiku-5.5
+        data_policy: zdr
+      transcribe:
+        name: mlx-audio
+        version: parakeet-tdt-0.6b-v3
+        data_policy: local
+    fingerprints:
+      frames: '22222222'
+      observe: '33333333'
+      summary: '44444444'
+      transcribe: '11111111'
+    gaps:
+    - summary
+  qmd:
+    metadata:
+      kb: fitness
+      creator: '@fitcoach'
+      posted_ym: 202511
+      duration_s: 9.0
+      views: 50000
+      likes: 1200
+      hashtags:
+      - creatine
+      - gym
+      has_speech: true
+      language: en
+      kind: video
+      available: true
+      sources:
+      - favorites
+  ---
+  
+  # Creatine basics
+  
+  [@fitcoach](../../wiki/creators/fitcoach.md) · posted 2025-11-02 · 0:09 · [watch on TikTok](https://www.tiktok.com/@fitcoach/video/7430000000000000005)[^v7430000000000000005]
+  
+  
+  ## Summary
+  
+  *Not available yet (summary gap). `mkb retry <kb> --gaps` will try again.*
+  
+  
+  ## Timeline
+  
+  Speech: speech-to-text (`parakeet-tdt-0.6b-v3`, en). Visuals: 2 frames over 2 scenes (`vision model`).
+  
+  - **[0:00]** *scene:* A man holds a tub of creatine in a gym.
+  - **[0:00]** Creatine is one of the most studied supplements.
+  - **[0:04]** Take five grams every day with water.
+  - **[0:05]** *scene:* Close-up of a scoop.
+  - **[0:06–0:09]** *on-screen:* "5G DAILY"
+  
+  ## Caption and hashtags
+  
+  > Creatine basics #creatine #gym
+  
+  [^v7430000000000000005]: TikTok video by @fitcoach, posted 2025-11-02, collected 2026-03-14 for the fitness KB.
+  
+  '''
+# ---

@@ -1,0 +1,11 @@
+# Start here
+
+* [Wiki](wiki/index.md) - compiled topics, creators, and saved answers
+* [Videos](videos/index.md) - one note per video, by month
+* `manifest.jsonl` - one metadata row per video (for counts and filters; `mkb sql`)
+
+# Largest topics
+
+{% for t in topics[:15] %}* [{{ t.title }}](wiki/topics/{{ t.slug }}.md) - {{ t.n }} videos, {{ t.creators }} creators
+{% else %}*No topic pages yet (`mkb wiki`).*
+{% endfor %}

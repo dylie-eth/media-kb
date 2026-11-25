@@ -1,0 +1,55 @@
+# {{ title }}
+
+[{{ a.creator.handle }}](../../wiki/creators/{{ a.creator.slug }}.md) · posted {{ a.posted_at.date().isoformat() }}{% if m.duration_s %} · {{ mmss(m.duration_s) }}{% endif %}{% if m.kind == "photo" %} · photo post{% endif %} · [watch on TikTok]({{ a.canonical_url }})[^{{ src_id }}]
+{% if a.availability.status == "gone" %}
+> **Unavailable:** this video was deleted or made private ({{ a.availability.reason or "no reason given" }}); the note keeps what was collected.
+{% endif %}
+{%- if s %}
+
+## Summary
+
+**TL;DR:** {{ s.tldr }}
+
+{{ s.summary }}
+
+### Key points
+{% for p in s.key_points %}- {{ p.text }} ({{ at(p.at) }})
+{% endfor %}
+{%- if s.claims %}
+### Claims
+| Time | Claim | Kind |
+|---|---|---|
+{% for c in s.claims %}| {{ at(c.at) }} | {{ c.text | replace("|", "\\|") }} | {{ c.kind }}{% if c.hedged %}, hedged{% endif %} |
+{% endfor %}
+{%- endif %}
+{%- if s.quotes %}
+### Quotes
+{% for q in s.quotes %}> "{{ q.text }}" ({{ at(q.at) }})
+{% endfor %}
+{%- endif %}
+### Topics and entities
+- Topics: {{ s.topics | join(", ") or "none" }}
+- Entities: {% for e in s.entities %}{{ e.name }} ({{ e.kind }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}
+{% elif "summary" in gaps %}
+
+## Summary
+
+*Not available yet (summary gap). `mkb retry <kb> --gaps` will try again.*
+{% endif %}
+
+## Timeline
+
+{{ provenance_line }}
+
+{% for e in timeline.events -%}
+{% if e.kind == "speech" %}- **[{{ at(e.t) }}]** {{ e.text }}
+{% elif e.kind == "on_screen" %}- **[{{ at(e.t) }}{% if e.until is not none and (e.until|int) - (e.t|int) > 1 %}–{{ at(e.until) }}{% endif %}]** *on-screen:* "{{ e.text }}"
+{% else %}- **[{{ at(e.t) }}]** *{{ e.kind }}:* {{ e.text }}
+{% endif %}
+{%- else %}*No speech or visual events were extracted.*
+{% endfor %}
+## Caption and hashtags
+
+{% if m.caption %}> {{ m.caption | replace("\n", "\n> ") }}{% else %}*No caption.*{% endif %}
+
+[^{{ src_id }}]: TikTok video by {{ a.creator.handle }}, posted {{ a.posted_at.date().isoformat() }}, collected {{ a.collected_at.date().isoformat() }} for the {{ kb }} KB.
