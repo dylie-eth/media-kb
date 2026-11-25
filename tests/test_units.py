@@ -28,7 +28,7 @@ from mkb.errors import (
 )
 from mkb.extract.captions import parse_cues
 from mkb.kb.timeline import merge_timeline
-from mkb.models import CollectionRef, Discovered, FrameObs, MetaFilter, SceneCut, Segment
+from mkb.models import CollectionRef, Discovered, FrameObs, MetaFilter, SceneCut, Segment, posted_from_id
 from mkb.progress import redact
 from mkb.search.qmd import filter_json
 from mkb.states import TRANSITIONS, Status, check_transition
@@ -248,3 +248,9 @@ def test_redact_masks_keys_and_cookie_values() -> None:
     out = redact(line, ["supersecretvalue"])
     assert "0123456789abcdef" not in out and "abc123def" not in out and "zzz" not in out
     assert redact("my supersecretvalue here", ["supersecretvalue"]) == "my *** here"
+
+
+def test_posted_time_falls_back_to_the_id_timestamp() -> None:
+    got = posted_from_id("7710348513128828191")  # live probe: yt-dlp said timestamp 1795205417
+    assert got is not None and abs(got.timestamp() - 1795205417) < 60  # id time = creation, ~10 s before post
+    assert posted_from_id("123") is None and posted_from_id("abc") is None

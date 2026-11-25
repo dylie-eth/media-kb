@@ -159,6 +159,14 @@ def hashtags_from(caption: str) -> tuple[str, ...]:
     return tuple(sorted({h.lower().rstrip(".") for h in _HASHTAG.findall(caption)}))
 
 
+def posted_from_id(video_id: str) -> datetime | None:
+    """TikTok ids carry their creation time in the top 32 bits (used only when metadata lacks it)."""
+    if not video_id.isdigit():
+        return None
+    secs = int(video_id) >> 32
+    return datetime.fromtimestamp(secs, UTC) if 1_400_000_000 < secs < 2_500_000_000 else None
+
+
 def tiktok_url(handle: str | None, vid: str, kind: str = "video") -> str:
     return f"https://www.tiktok.com/{handle or '@_'}/{kind}/{vid}"
 
@@ -316,7 +324,7 @@ class VideoMeta(Frozen):
             hashtags=d.hashtags or fallback.hashtags,
             music_title=_str(info.get("track")) or _str(info.get("artist")),
             creator=d.creator or fallback.creator or Creator(handle="@unknown"),
-            posted_at=d.posted_at or fallback.posted_at or now,
+            posted_at=d.posted_at or fallback.posted_at or posted_from_id(fallback.video_id) or now,
             stats=fallback.stats or d.stats or Stats(as_of=now),
             language_hint=lang if lang and re.fullmatch(r"[a-z]{2,3}(-[A-Za-z]{2,4})?", lang) else None,
         )
