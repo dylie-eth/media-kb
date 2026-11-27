@@ -179,7 +179,7 @@
           "default": "openrouter"
         },
         "vision": {
-          "$ref": "#/$defs/LlmTarget",
+          "$ref": "#/$defs/VisionTarget",
           "default": "local"
         },
         "wiki": {
@@ -611,6 +611,14 @@
       ],
       "title": "UrlsSrc",
       "type": "object"
+    },
+    "VisionTarget": {
+      "enum": [
+        "local",
+        "openrouter",
+        "external"
+      ],
+      "type": "string"
     }
   },
   "additionalProperties": false,

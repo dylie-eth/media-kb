@@ -74,8 +74,8 @@ def _save(img: Image.Image, path: Path) -> Image.Image:
 
 def sample_frames(media: MediaBundle, ws: Workspace) -> Sampled:
     frames: list[Frame] = []
-    if media.images:  # photo post: the slides are the frames, t = slide index
-        for i, p in enumerate(media.images[:MAX_FRAMES]):
+    if media.images:  # photo post: every slide is a frame; t = slide index (not capped)
+        for i, p in enumerate(media.images):
             out = ws.file(f"f{i:04d}.jpg")
             img = _save(Image.open(p), out)
             frames.append(

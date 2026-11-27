@@ -49,6 +49,7 @@ PARAKEET_LANGS: Final = frozenset(
     ]
 )
 MIN_LOGPROB: Final = -1.0
+MAX_NO_SPEECH_PROB: Final = 0.6  # whisper: drop likely-nonspeech segments (music, noise)
 _BOILERPLATE: Final = re.compile(
     r"^(thank you for watching|thanks for watching|subtitles by|please subscribe|like and subscribe|"
     r"see you (in the )?next (time|video)|amara\.org)",
@@ -187,7 +188,7 @@ class FasterWhisperTranscriber:
                     avg_logprob=float(s.avg_logprob) if s.avg_logprob is not None else None,
                 )
                 for s in segments
-                if str(s.text).strip()
+                if str(s.text).strip() and float(getattr(s, "no_speech_prob", 0) or 0) <= MAX_NO_SPEECH_PROB
             ]
             language = str(info.language or code or "und")[:3].lower()
         except Exception as e:

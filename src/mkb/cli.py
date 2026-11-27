@@ -18,6 +18,8 @@ from rich.table import Table
 from mkb import __version__
 from mkb.config import Secrets, Settings, load_secrets, load_settings
 from mkb.errors import MkbError
+from mkb.fill import pending as fill_pending
+from mkb.fill import put as fill_put
 from mkb.kb.validate import validate_bundle
 from mkb.models import (
     FrameObservations,
@@ -43,8 +45,6 @@ from mkb.registry import available
 from mkb.search.catalog import query as sql_query
 from mkb.state import StateStore
 from mkb.states import Status
-from mkb.summaries import pending as summaries_pending
-from mkb.summaries import put as summaries_put
 from mkb.types import Kind
 
 app = typer.Typer(
@@ -56,11 +56,11 @@ app = typer.Typer(
 state_app = typer.Typer(no_args_is_help=True, help="State database maintenance.")
 schema_app = typer.Typer(no_args_is_help=True, help="JSON Schemas for the file formats.")
 config_app = typer.Typer(no_args_is_help=True, help="Inspect configuration.")
-summaries_app = typer.Typer(no_args_is_help=True, help="External summarizer: list gaps, put a VideoSummary.")
+fill_app = typer.Typer(no_args_is_help=True, help="External fill: visuals, then summaries.")
 app.add_typer(state_app, name="state")
 app.add_typer(schema_app, name="schema")
 app.add_typer(config_app, name="config")
-app.add_typer(summaries_app, name="summaries")
+app.add_typer(fill_app, name="fill")
 out = Console()
 err = Console(stderr=True)
 
@@ -383,32 +383,35 @@ def sql(
     out.print(t)
 
 
-@summaries_app.command("pending")
-def summaries_pending_cmd(
+@fill_app.command("pending")
+def fill_pending_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    stage: Annotated[Literal["visual", "summary"], typer.Option("--stage", help="visual then summary.")],
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """List notes that still have a summary gap, with prompts and the VideoSummary schema."""
+    """List notes with a visual or summary gap, with prompts and the matching schema."""
     settings, _ = _load()
-    payload = summaries_pending(kb, settings)
+    payload = fill_pending(kb, settings, stage)
     if as_json:
         out.print_json(data=payload)
         return
     items = payload["items"]
-    out.print(f"{len(items)} pending in {kb}")
+    out.print(f"{len(items)} pending {stage} in {kb}")
     for it in items:
-        out.print(f"  {it['video_id']}  {it['note_path']}")
+        extra = f"  {len(it['frames'])} frames" if stage == "visual" else ""
+        out.print(f"  {it['video_id']}  {it['note_path']}{extra}")
 
 
-@summaries_app.command("put")
-def summaries_put_cmd(
+@fill_app.command("put")
+def fill_put_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    stage: Annotated[Literal["visual", "summary"], typer.Option("--stage", help="visual then summary.")],
     video_id: Annotated[str, typer.Argument(help="TikTok video id.")],
-    src: Annotated[Path, typer.Argument(help="JSON file matching VideoSummary.")],
+    src: Annotated[Path, typer.Argument(help="JSON file matching the stage schema.")],
 ) -> None:
-    """Validate a VideoSummary and write it through the same note renderer as the LLM path."""
+    """Validate and write through the same renderer as the LLM path. Visuals first, then summaries."""
     settings, secrets = _load()
-    rec = summaries_put(kb, settings, secrets, video_id, src.read_text())
+    rec = fill_put(kb, settings, secrets, stage, video_id, src.read_text())
     out.print(f"wrote {rec.note_relpath()}")
 
 
@@ -494,7 +497,7 @@ local_only = false
 # model   = "small"
 
 [llm]
-vision    = "local"         # "openrouter" on Linux / this VM
+vision    = "local"         # "local" | "openrouter" | "external" (runner fill)
 summary   = "openrouter"
 wiki      = "openrouter"
 # summarize = false         # true: call the summary LLM during process

@@ -137,7 +137,7 @@ class Providers:
         """Stage fingerprints from configured identities (not runtime objects), so they are computable
         without loading models. A change re-runs that stage and everything downstream (§14.2)."""
         s, llm = self.settings, self.settings.llm
-        model = {"local": llm.local_model, "openrouter": llm.openrouter_model}
+        model = {"local": llm.local_model, "openrouter": llm.openrouter_model, "external": "external"}
         t = fingerprint(
             "transcribe",
             self.table[("transcriber", "default")],
@@ -146,6 +146,7 @@ class Providers:
             stt_mod.PARAKEET,
             stt_mod.WHISPER,
             stt_mod.MIN_LOGPROB,
+            stt_mod.MAX_NO_SPEECH_PROB,
             vad_mod.VERSION,
             vad_mod.THRESHOLD,
             vad_mod.MIN_SPEECH_S,
@@ -428,10 +429,20 @@ class Run:
     async def process_one(self, item: ItemState) -> Outcome:
         prior = self._find_sidecar(item)
         reusable = None if self.force else prior
+        stages = ("transcribe", "frames") if self.settings.llm.vision == "external" else EXTRACTION_STAGES
         if reusable is not None and all(
-            reusable.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES
+            reusable.provenance.fingerprints.get(s) == self.fps[s] for s in stages
         ):
             if reusable.provenance.fingerprints.get("summary") == self.fps["summary"] and not reusable.gaps():
+                rec = reusable.model_copy(
+                    update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
+                )
+                return Done(rec.roundtrip(), adopted=True)
+            if (
+                self.settings.llm.vision == "external"
+                and Gap.VISUAL in reusable.gaps()
+                and self.media.find_frames(item.discovered.video_id)
+            ):
                 rec = reusable.model_copy(
                     update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
                 )
@@ -525,6 +536,11 @@ class Run:
     ) -> tuple[Transcript, ToolInfo | None]:
         if reuse is not None:
             return reuse.transcript, reuse.provenance.tools.get("transcribe")
+        if audio is None:
+            return Transcript(source="none", skipped_reason="no_audio"), None
+        if not gate.has_speech:
+            # skip platform captions too: lyric tracks on music-only clips are not speech
+            return Transcript(source="none", skipped_reason="no_speech", speech_s=gate.speech_s), None
         caps = transcript_from_captions(media.captions, media.info.language_hint)
         if caps is not None:
             segs = stt_mod.filter_segments(
@@ -533,13 +549,14 @@ class Run:
             return caps.model_copy(update={"segments": segs, "speech_s": gate.speech_s}), ToolInfo(
                 name="tiktok-captions", version=media.tool
             )
-        if audio is None:
-            return Transcript(source="none", skipped_reason="no_audio"), None
-        if not gate.has_speech:
-            return Transcript(source="none", skipped_reason="no_speech", speech_s=gate.speech_s), None
         tr = self.p.transcriber()
         t = await self.lanes.run(tr.lane, _retrying(tr.transcribe), audio, gate, media.info.language_hint)
         segs = stt_mod.filter_segments(t.segments, gate, media.info.duration_s)
+        if not any(s.dropped is None for s in segs):
+            return (
+                Transcript(source="none", skipped_reason="no_speech", segments=segs, speech_s=gate.speech_s),
+                ToolInfo(name=tr.name, version=tr.version(), data_policy=tr.data_policy),
+            )
         return t.model_copy(update={"segments": segs, "speech_s": gate.speech_s}), ToolInfo(
             name=tr.name, version=tr.version(), data_policy=tr.data_policy
         )
@@ -576,7 +593,7 @@ class Run:
         return obs, ToolInfo(name=llm.endpoint, version=llm.version(), data_policy=llm.data_policy)
 
     async def _summary(self, rec: VideoRecord) -> tuple[VideoSummary | None, ToolInfo | None]:
-        if not self.settings.llm.summarize:
+        if not self.settings.llm.summarize or Gap.VISUAL in rec.gaps():
             return None, None
         tl = timeline_of(rec)
         if not tl.events:
@@ -625,7 +642,22 @@ class Run:
         finally:
             if not frames_task.done():
                 frames_task.cancel()
-        obs, obs_tool = await self._observe(sampled, media)
+        if self.settings.llm.vision == "external" and sampled.frames:
+            c = media.info.creator
+            handle, uid = (c.handle, c.platform_user_id) if c else (None, None)
+            kept = self.media.put_frames(
+                handle, uid, item.discovered.video_id, [f.path for f in sampled.frames]
+            )
+            sampled = sampled.model_copy(
+                update={
+                    "frames": tuple(
+                        f.model_copy(update={"path": p}) for f, p in zip(sampled.frames, kept, strict=True)
+                    )
+                }
+            )
+            obs, obs_tool = None, None
+        else:
+            obs, obs_tool = await self._observe(sampled, media)
         gaps: set[Gap] = set()
         if sampled.frames and obs is None:
             gaps.add(Gap.VISUAL)
@@ -780,7 +812,9 @@ def run_kb(
 def _process_and_finalize(run: Run, opts: RunOptions, secrets: Secrets) -> None:
     settings, providers = run.settings, run.p
     if opts.process:
-        roles: list[LlmRole] = ["vision"]
+        roles: list[LlmRole] = []
+        if settings.llm.vision != "external":
+            roles.append("vision")
         if settings.llm.summarize:
             roles.append("summary")
         for role in roles:  # preflight: config, key and policy errors surface now

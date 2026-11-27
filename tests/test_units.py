@@ -116,6 +116,10 @@ def test_local_only_forbids_hosted_targets(tmp_path: Path) -> None:
         _toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nsummary = "openrouter"\nwiki = "local"\n' + KB)
     )
     assert ok.llm.summary == "openrouter" and not ok.llm.summarize
+    ext = load_settings(
+        _toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nvision = "external"\nwiki = "local"\n' + KB)
+    )
+    assert ext.llm.vision == "external"
 
 
 def test_liked_and_saved_sources_need_cookies(tmp_path: Path) -> None:
@@ -275,3 +279,30 @@ def test_posted_time_falls_back_to_the_id_timestamp() -> None:
     got = posted_from_id("7710348513128828191")  # live probe: yt-dlp said timestamp 1795205417
     assert got is not None and abs(got.timestamp() - 1795205417) < 60  # id time = creation, ~10 s before post
     assert posted_from_id("123") is None and posted_from_id("abc") is None
+
+
+def test_audio_only_download_is_a_photo_post() -> None:
+    from pathlib import Path
+
+    from mkb.download.ytdlp import _photo_post
+
+    assert _photo_post({}, Path("clip.mp3"))
+    assert not _photo_post({}, Path("clip.mp4"))
+    assert _photo_post({"webpage_url": "https://www.tiktok.com/@x/photo/1"}, Path("clip.mp4"))
+
+
+def test_filter_segments_marks_boilerplate_and_low_logprob() -> None:
+    from mkb.extract.stt import filter_segments
+    from mkb.models import Segment, SpeechGate
+
+    gate = SpeechGate(speech_s=3.0, windows=((0.0, 3.0),), has_speech=True)
+    segs = filter_segments(
+        (
+            Segment(start_s=0.0, end_s=1.0, text="Thanks for watching", avg_logprob=-0.1),
+            Segment(start_s=1.0, end_s=2.0, text="Real speech here", avg_logprob=-0.2),
+            Segment(start_s=2.0, end_s=3.0, text="noise", avg_logprob=-1.5),
+        ),
+        gate,
+        3.0,
+    )
+    assert [s.dropped for s in segs] == ["boilerplate", None, "low_logprob"]

@@ -38,7 +38,7 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 
 - Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
 - Build: `mkb run <kb>` (collect → process → wiki → index). On the VM, follow `docs/runner.md`.
-- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `summaries pending` / `summaries put`
+- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `fill pending` / `fill put` (`--stage visual|summary`)
 - Before committing: `uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest`
 
 ## Do and don't

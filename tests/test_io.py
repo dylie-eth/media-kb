@@ -205,6 +205,24 @@ def test_media_store_gets_and_moves_to_current_handle(tmp_path: Path) -> None:
     assert video == got and images == () and audio is None
 
 
+def test_media_store_put_and_drop_frames_leaves_the_video(tmp_path: Path) -> None:
+    from mkb.paths import MediaStore
+
+    store = MediaStore(tmp_path)
+    video = tmp_path / "src.mp4"
+    video.write_bytes(b"vid")
+    store.put("@fitcoach", None, "7300000000000000001", video=video)
+    f1, f2 = tmp_path / "a.jpg", tmp_path / "b.jpg"
+    f1.write_bytes(b"aa")
+    f2.write_bytes(b"bb")
+    kept = store.put_frames("@fitcoach", None, "7300000000000000001", [f1, f2])
+    assert [p.name for p in kept] == ["f0000.jpg", "f0001.jpg"]
+    assert store.find_frames("7300000000000000001") is not None
+    store.drop_frames("7300000000000000001")
+    assert store.find_frames("7300000000000000001") is None
+    assert (tmp_path / "media/fitcoach/7300000000000000001.mp4").is_file()
+
+
 def test_guard_skips_gitignored_media_but_blocks_tracked(tmp_path: Path) -> None:
     import subprocess
     import sys

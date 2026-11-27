@@ -64,7 +64,10 @@ def sidecar_paths(kb_dir: Path) -> list[Path]:
 
 
 class MediaStore:
-    """Kept downloads at `media/<handle>/<id>.<ext>` (photo posts: `media/<handle>/<id>/`)."""
+    """Kept downloads at `media/<handle>/<id>.<ext>` (photo posts: `media/<handle>/<id>/`).
+
+    External-vision scene frames live at `media/<handle>/<id>/frames/` and are deleted after fill.
+    """
 
     def __init__(self, kb_dir: Path) -> None:
         self.root = kb_dir / MEDIA
@@ -116,6 +119,32 @@ class MediaStore:
         audio = next((p for p in files if p.suffix.lower() in AUDIO_SUFFIXES), None)
         video = next((p for p in files if p.suffix.lower() in VIDEO_SUFFIXES), None)
         return video, images, audio
+
+    def frames_dir(self, handle: str | None, user_id: str | None, video_id: str) -> Path:
+        return self.root / note_folder(handle, user_id) / video_id / "frames"
+
+    def find_frames(self, video_id: str) -> Path | None:
+        found = sorted(p for p in self.root.glob(f"*/{video_id}/frames") if p.is_dir())
+        return found[0] if found else None
+
+    def put_frames(
+        self, handle: str | None, user_id: str | None, video_id: str, sources: Sequence[Path]
+    ) -> tuple[Path, ...]:
+        """Copy sampled JPEGs into `media/<handle>/<id>/frames/`. Replaces a previous set."""
+        dest = self.frames_dir(handle, user_id, video_id)
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir(parents=True, exist_ok=True)
+        return tuple(self._copy(src, dest / f"f{i:04d}.jpg") for i, src in enumerate(sources))
+
+    def drop_frames(self, video_id: str) -> None:
+        """Delete the frames/ dir only; photo-post images and the video file stay."""
+        d = self.find_frames(video_id)
+        if d is None:
+            return
+        parent = d.parent
+        shutil.rmtree(d)
+        self._rmdir_empty(parent)
 
     def held(self, path: Path) -> bool:
         try:

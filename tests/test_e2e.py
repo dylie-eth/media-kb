@@ -178,8 +178,8 @@ def test_reprocess_force_reruns_from_kept_media(project: Path) -> None:
 def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
     import json
 
+    from mkb.fill import pending, put
     from mkb.kb.render import timeline_of
-    from mkb.summaries import pending, put
     from mkb.testing.fakes import FakeLlm
 
     s = _settings().model_copy(update={"llm": _settings().llm.model_copy(update={"summarize": False})})
@@ -190,21 +190,174 @@ def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
     assert speech.summary is None and Gap.SUMMARY in speech.gaps()
     note = (project / "kbs" / "demo" / speech.note_relpath()).read_text()
     assert "Not available yet (summary gap)" in note
-    payload = pending("demo", s)
+    payload = pending("demo", s, "summary")
     assert payload["system"] and payload["schema"]["title"] == "VideoSummary"
     item = next(i for i in payload["items"] if i["video_id"] == speech.attribution.video_id)
     assert item["user"] and item["note_path"] == speech.note_relpath()
     raw = json.dumps(FakeLlm(s, load_secrets())._summary(None, {"timeline": timeline_of(speech)}))  # type: ignore[arg-type]
-    put("demo", s, load_secrets(), speech.attribution.video_id, raw)
+    put("demo", s, load_secrets(), "summary", speech.attribution.video_id, raw)
     filled = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}[
         "7300000000000000001"
     ]
     assert filled.summary is not None and Gap.SUMMARY not in filled.gaps()
-    assert "summaries-put" in (
+    assert "fill-put" in (
         filled.provenance.tools.get("summary").name if filled.provenance.tools.get("summary") else ""
     )
     body = (project / "kbs" / "demo" / filled.note_relpath()).read_text()
     assert filled.summary.title in body and "Not available yet (summary gap)" not in body
+
+
+def test_external_vision_keeps_frames_and_fill_order(project: Path) -> None:
+    import json
+
+    from mkb.fill import pending, put
+    from mkb.kb.render import timeline_of
+    from mkb.paths import MediaStore
+    from mkb.testing.fakes import FakeLlm
+
+    s = _settings().model_copy(
+        update={"llm": _settings().llm.model_copy(update={"summarize": False, "vision": "external"})}
+    )
+    run_kb("demo", s, load_secrets(), OPTS, overrides=FAKES)
+    assert not [c for c in FAKE.calls if c.startswith("llm:")]
+    recs = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}
+    speech = recs["7300000000000000001"]
+    assert Gap.VISUAL in speech.gaps() and Gap.SUMMARY in speech.gaps()
+    store = MediaStore(project / "kbs" / "demo")
+    assert store.find_frames(speech.attribution.video_id) is not None
+    assert pending("demo", s, "summary")["items"] == []  # visuals first
+    vis = pending("demo", s, "visual")
+    item = next(i for i in vis["items"] if i["video_id"] == speech.attribution.video_id)
+    assert item["frames"] and Path(item["frames"][0]["path"]).is_file()
+    raw = json.dumps(
+        {
+            "frames": [
+                {
+                    "t": f["t"],
+                    "scene": f["scene"],
+                    "description": f"A person talks at {f['t']:.0f}s.",
+                    "on_screen_text": ["5G DAILY"],
+                }
+                for f in item["frames"]
+            ]
+        }
+    )
+    put("demo", s, load_secrets(), "visual", speech.attribution.video_id, raw)
+    assert store.find_frames(speech.attribution.video_id) is None
+    filled = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}[
+        "7300000000000000001"
+    ]
+    assert filled.observations is not None and Gap.VISUAL not in filled.gaps()
+    assert Gap.SUMMARY in filled.gaps()
+    body = (project / "kbs" / "demo" / filled.note_relpath()).read_text()
+    assert "A person talks" in body or "5G DAILY" in body
+    summ = pending("demo", s, "summary")
+    assert any(i["video_id"] == speech.attribution.video_id for i in summ["items"])
+    raw_s = json.dumps(FakeLlm(s, load_secrets())._summary(None, {"timeline": timeline_of(filled)}))  # type: ignore[arg-type]
+    put("demo", s, load_secrets(), "summary", speech.attribution.video_id, raw_s)
+    done = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}["7300000000000000001"]
+    assert done.summary is not None and not done.gaps()
+
+
+def test_local_photo_album_is_a_slideshow(project: Path, clips: Path) -> None:
+    """A `<id>/` folder of images plus soundtrack is one photo post; each image is a frame."""
+    import json
+    import subprocess
+
+    from mkb.fill import pending, put
+    from mkb.paths import MediaStore
+
+    photos = project / "photos"
+    album = photos / "7300000000000000009"
+    album.mkdir(parents=True)
+    video = clips / "7300000000000000001.mp4"
+    if not video.is_file():
+        pytest.skip("speech clip missing")
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(video),
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            str(album / "audio.wav"),
+        ],
+        check=True,
+    )
+    for i in range(3):
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=blue:s=320x400:d=0.04",
+                "-vf",
+                f"drawtext=text='SLIDE {i + 1}':fontsize=28:x=40:y=80:fontcolor=white",
+                str(album / f"{i:03d}.jpg"),
+            ],
+            check=True,
+        )
+    (photos / "7300000000000000009.info.json").write_text(
+        json.dumps({"id": "7300000000000000009", "uploader": "fitcoach", "title": "slides"})
+    )
+    Path("mkb.toml").write_text(
+        Path("mkb.toml").read_text()
+        + f"""
+[kbs.photos]
+title = "Photos"
+description = "Slideshow fixture."
+sources = [{{ id = "albums", kind = "local-files", path = "{photos}" }}]
+"""
+    )
+    s = _settings().model_copy(
+        update={"llm": _settings().llm.model_copy(update={"summarize": False, "vision": "external"})}
+    )
+    run_kb("photos", s, load_secrets(), OPTS, overrides=FAKES)
+    recs = {r.attribution.video_id: r for r in read_records(project / "kbs" / "photos")}
+    photo = recs["7300000000000000009"]
+    assert photo.meta.kind == "photo" and len(photo.frames) == 3
+    assert [f.t_s for f in photo.frames] == [0.0, 1.0, 2.0]
+    assert photo.transcript.source == "stt" and photo.transcript.kept
+    vis = pending("photos", s, "visual")
+    item = next(i for i in vis["items"] if i["video_id"] == "7300000000000000009")
+    assert len(item["frames"]) == 3
+    raw = json.dumps(
+        {
+            "frames": [
+                {
+                    "t": f["t"],
+                    "scene": f["scene"],
+                    "description": f"Slide {i + 1} shows a label.",
+                    "on_screen_text": [f"SLIDE {i + 1}"],
+                }
+                for i, f in enumerate(item["frames"])
+            ]
+        }
+    )
+    put("photos", s, load_secrets(), "visual", "7300000000000000009", raw)
+    media = MediaStore(project / "kbs" / "photos")
+    assert media.find_frames("7300000000000000009") is None
+    root = media.find("7300000000000000009")
+    assert root is not None and root.is_dir()
+    assert len(list(root.glob("*.jpg"))) == 3
+    filled = {r.attribution.video_id: r for r in read_records(project / "kbs" / "photos")}[
+        "7300000000000000009"
+    ]
+    body = (project / "kbs" / "photos" / filled.note_relpath()).read_text()
+    assert filled.observations is not None and "SLIDE 1" in body
+    summ = pending("photos", s, "summary")
+    item_s = next(i for i in summ["items"] if i["video_id"] == "7300000000000000009")
+    assert "SLIDE 1" in item_s["user"] or "Slide 1" in item_s["user"]
 
 
 # ---------------------------------------------------------------- remote-style sources (fake collector)

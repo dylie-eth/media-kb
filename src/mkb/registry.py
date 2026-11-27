@@ -110,7 +110,20 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
         ProviderStatus(
             "summarize",
             True,
-            "on" if settings.llm.summarize else "off — notes keep a summary gap; see mkb summaries pending",
+            "on"
+            if settings.llm.summarize
+            else "off — notes keep a summary gap; see mkb fill pending --stage summary",
+        )
+    )
+    vis = settings.llm.vision
+    out.append(
+        ProviderStatus(
+            "vision",
+            True,
+            f"{vis}"
+            + (
+                " — notes keep a visual gap; see mkb fill pending --stage visual" if vis == "external" else ""
+            ),
         )
     )
     hosted = [

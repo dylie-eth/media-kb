@@ -2,7 +2,7 @@
 
 `mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `kbs/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
 
-Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, `uv sync --extra linux` selects faster-whisper (CPU int8) and OpenRouter vision; see [docs/runner.md](docs/runner.md).
+Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, `uv sync --extra linux` selects faster-whisper (CPU int8); set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
 
 ## Pipeline
 
@@ -58,10 +58,10 @@ local_only = false
 # model   = "small"
 
 [llm]
-vision  = "local"         # Qwen3-VL-4B via mlx_vlm.server, or "openrouter"
+vision  = "local"         # "local" | "openrouter" | "external" (runner fill)
 summary = "openrouter"    # Claude Haiku 5.5 (ZDR always on), or "local"
 wiki    = "openrouter"
-# summarize        = false  # true: summarize during process; else mkb summaries put
+# summarize        = false  # true: summarize during process; else mkb fill put --stage summary
 # openrouter_model = "anthropic/claude-haiku-5.5"
 
 [ratelimit]
@@ -156,5 +156,5 @@ Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering,
 
 - [docs/layout.md](docs/layout.md): KB output paths
 - [docs/architecture.md](docs/architecture.md): pipeline, states, and privacy, in short
-- [docs/runner.md](docs/runner.md): Linux / this VM, `llm.summarize`, and `mkb summaries`
+- [docs/runner.md](docs/runner.md): Linux / this VM, `llm.vision = "external"`, and `mkb fill`
 - [AGENTS.md](AGENTS.md): how to change the code

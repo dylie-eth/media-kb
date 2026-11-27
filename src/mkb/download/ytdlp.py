@@ -13,6 +13,7 @@ from mkb.errors import ExtractorBroken, ItemError, classify
 from mkb.fsutil import Workspace
 from mkb.models import CaptionTrack, Discovered, MediaBundle, VideoMeta
 from mkb.net import ytdlp_params
+from mkb.paths import AUDIO_SUFFIXES
 from mkb.types import DataPolicy, Lane, utcnow
 
 
@@ -26,6 +27,13 @@ def caption_tracks(info: dict[str, Any]) -> tuple[CaptionTrack, ...]:
         if path and Path(path).exists() and code.isalpha() and 2 <= len(code) <= 3:
             out.append(CaptionTrack(lang=code, kind="auto" if lang in auto else "creator", path=Path(path)))
     return tuple(out)
+
+
+def _photo_post(info: dict[str, Any], media: Path) -> bool:
+    """yt-dlp often returns a photo carousel as a single audio file with no /photo/ URL."""
+    if info.get("_type") == "playlist" or "/photo/" in str(info.get("webpage_url", "")):
+        return True
+    return media.suffix.lower() in AUDIO_SUFFIXES
 
 
 class YtDlpDownloader:
@@ -70,10 +78,8 @@ class YtDlpDownloader:
         info_d: dict[str, Any] = dict(info)
         files = [Path(f["filepath"]) for f in info_d.get("requested_downloads") or [] if f.get("filepath")]
         video = next((f for f in files if f.exists()), None)
-        if video is None:
-            if info_d.get("_type") == "playlist" or "/photo/" in str(info_d.get("webpage_url", "")):
-                raise ExtractorBroken("photo post: needs gallery-dl")
-            raise ExtractorBroken("yt-dlp finished without a media file")
+        if video is None or _photo_post(info_d, video):
+            raise ExtractorBroken("photo post: needs gallery-dl")
         try:
             meta = VideoMeta.from_info(info_d, item, utcnow())
         except ValueError as e:

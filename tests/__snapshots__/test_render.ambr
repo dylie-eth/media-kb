@@ -859,7 +859,7 @@
   
   ## Summary
   
-  *Not available yet (summary gap). Fill with `mkb summaries put`, or set `llm.summarize = true` and `mkb retry --gaps`.*
+  *Not available yet (summary gap). Fill with `mkb fill put --stage summary` after visuals, or set `llm.summarize = true` and `mkb retry --gaps`.*
   
   
   ## Timeline
