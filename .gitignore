@@ -6,7 +6,8 @@ tmp/
 .env.*
 !.env.example
 *cookies*.txt
-# media (also blocked by pre-commit + mkb validate)
+# kept downloads; suffixes below catch a file added anywhere else
+kbs/**/media/
 *.mp4
 *.m4a
 *.mp3

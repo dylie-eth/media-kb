@@ -1,4 +1,4 @@
-"""The only writer of kbs/. Atomic, write-if-changed, keeps generated.at when nothing else changed."""
+"""The only writer of notes, wiki, and the manifest. Atomic; keeps generated.at when it is the only change."""
 
 from __future__ import annotations
 
@@ -6,29 +6,12 @@ import re
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Final
 
 from mkb.fsutil import atomic_write
 from mkb.kb.render import GENERATED_AT
 from mkb.models import FileChange, WriteReport
+from mkb.paths import MEDIA_SUFFIXES
 
-MEDIA_SUFFIXES: Final = frozenset(
-    {
-        ".mp4",
-        ".m4a",
-        ".mp3",
-        ".webm",
-        ".mov",
-        ".wav",
-        ".part",
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif",
-        ".heic",
-    }
-)
 _AT = re.compile(rb"^  at: '?([0-9TZ:+.-]+)'?$", re.MULTILINE)
 _REGION = re.compile(r"(<!-- mkb:(\w+) -->)(.*?)(<!-- /mkb:\2 -->)", re.DOTALL)
 

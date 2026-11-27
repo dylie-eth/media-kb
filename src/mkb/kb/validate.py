@@ -1,4 +1,4 @@
-"""Bundle validation: OKF basics, the qmd metadata rule, links, citations, no media, model round-trips."""
+"""OKF basics, qmd metadata, links, citations, media only under media/, model round-trips."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from typing import Any
 from pydantic import ValidationError
 
 from mkb.fsutil import split_frontmatter
-from mkb.kb.write import MEDIA_SUFFIXES
 from mkb.models import ManifestRow, VideoRecord
+from mkb.paths import MEDIA, MEDIA_SUFFIXES
 
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _FOOTREF = re.compile(r"\[\^([A-Za-z0-9_-]+)\](?!:)")
@@ -57,7 +57,9 @@ def validate_bundle(kb_dir: Path, *, only: set[Path] | None = None) -> list[Prob
             probs.append(Problem("index.md", "root index.md must declare okf_version"))
     for p in sorted(kb_dir.rglob("*")):
         if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES:
-            probs.append(Problem(rel(p), "media file inside a KB (never store media)"))
+            if rel(p).split("/", 1)[0] == MEDIA:
+                continue
+            probs.append(Problem(rel(p), "media file outside media/"))
     for p in sorted(kb_dir.rglob("*.md")):
         if only is not None and p.resolve() not in only:
             continue

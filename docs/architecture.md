@@ -4,9 +4,9 @@ This is a summary of the system as built. Module-level rules live in the scoped 
 
 ## Pipeline
 
-`mkb run <kb>` is collect → process → wiki → index. Process, for each video, is: download to `tmp/` → speech gate → transcript (captions or STT) → scenes and frames → vision → timeline → summary → note and sidecar. `pipeline.py` is the only module that knows that order.
+`mkb run <kb>` is collect → process → wiki → index. Process, for each video, is: download (or reuse `media/<handle>/<id>.<ext>`) → speech gate → transcript (captions or STT) → scenes and frames → vision → timeline → summary → note and sidecar. `pipeline.py` is the only module that knows that order.
 
-A matching sidecar is adopted instead of downloaded. If only the summary fingerprint changed, only the summary reruns. Media is deleted with the workspace after the note is written.
+A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored); the `tmp/` workspace is still removed after the note is written.
 
 ## States
 

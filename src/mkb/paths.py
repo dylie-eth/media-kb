@@ -1,7 +1,8 @@
 """KB bundle paths. One place, so the tree is not re-decided in every module.
 
-Notes live at `notes/<folder>/<id>.md` with the sidecar beside them. The folder is a
-slug-safe creator handle, or the TikTok author id if there is no handle, or `_unknown`.
+Notes live at `notes/<folder>/<id>.md` with the sidecar beside them. Kept downloads
+live at `media/<folder>/<id>.<ext>` (photo posts: `media/<folder>/<id>/`). The folder
+is a slug-safe creator handle, or the TikTok author id if there is no handle, or `_unknown`.
 Creators are keyed by that author id, so a handle change renames the folder.
 """
 
@@ -16,11 +17,31 @@ from typing import Any, Final
 
 NOTES: Final = "notes"
 WIKI: Final = "wiki"
+MEDIA: Final = "media"
 MANIFEST: Final = "manifest.jsonl"
 INDEX: Final = "index.md"
 LOG: Final = "log.md"
 UNKNOWN: Final = "_unknown"
 QMD_MASK: Final = f"{INDEX},{NOTES}/**/*.md,{WIKI}/**/*.md"
+MEDIA_SUFFIXES: Final = frozenset(
+    {
+        ".mp4",
+        ".m4a",
+        ".mp3",
+        ".webm",
+        ".mov",
+        ".mkv",
+        ".wav",
+        ".aac",
+        ".part",
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".gif",
+        ".heic",
+    }
+)
 NOTE_FILE: Final = re.compile(rf"{NOTES}/[^/]+/(\d{{15,20}})\.md$")
 
 _UNSAFE = re.compile(r"[^a-z0-9._-]+")
@@ -54,6 +75,48 @@ def find_sidecar(kb_dir: Path, video_id: str) -> Path | None:
 
 def sidecar_paths(kb_dir: Path) -> list[Path]:
     return sorted((kb_dir / NOTES).glob("*/*.json"))
+
+
+def media_file_relpath(handle: str | None, user_id: str | None, video_id: str, suffix: str) -> str:
+    ext = suffix if suffix.startswith(".") else f".{suffix}"
+    return f"{MEDIA}/{note_folder(handle, user_id)}/{video_id}{ext.lower()}"
+
+
+def media_dir_relpath(handle: str | None, user_id: str | None, video_id: str) -> str:
+    return f"{MEDIA}/{note_folder(handle, user_id)}/{video_id}"
+
+
+def find_media(kb_dir: Path, video_id: str) -> Path | None:
+    """A kept file `media/<folder>/<id>.<ext>`, or a photo-post directory `media/<folder>/<id>/`."""
+    root = kb_dir / MEDIA
+    if not root.is_dir():
+        return None
+    files = [
+        p for p in sorted(root.glob(f"*/{video_id}.*")) if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES
+    ]
+    if files:
+        return files[0]
+    dirs = [p for p in sorted(root.glob(f"*/{video_id}")) if p.is_dir()]
+    return dirs[0] if dirs else None
+
+
+def relocate_media_folder(kb_dir: Path, old_folder: str, new_folder: str) -> None:
+    if old_folder == new_folder:
+        return
+    src = kb_dir / MEDIA / old_folder
+    dest = kb_dir / MEDIA / new_folder
+    if not src.is_dir():
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        src.rename(dest)
+        return
+    for child in list(src.iterdir()):
+        target = dest / child.name
+        if not target.exists():
+            child.rename(target)
+    if src.is_dir() and not any(src.iterdir()):
+        src.rmdir()
 
 
 def relocate_by_uid(kb_dir: Path, current: Mapping[str, str]) -> tuple[str, ...]:
@@ -96,6 +159,7 @@ def relocate_by_uid(kb_dir: Path, current: Mapping[str, str]) -> tuple[str, ...]
                     move_note_pair(side, dest)
                     located.append(dest)
             _move_wiki_creator(kb_dir, old_folder, new_folder)
+            relocate_media_folder(kb_dir, old_folder, new_folder)
         for side in located:
             if _patch_sidecar_handle(side, wanted[uid]) or old_folder != new_folder:
                 moved.append(side.stem)

@@ -1,6 +1,6 @@
 # media-kb (`mkb`)
 
-`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Media is never stored. Every claim cites `@creator, date, m:ss`.
+`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `kbs/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
 
 Speech-to-text and local vision run on an Apple Silicon Mac (MLX). Everything else, including CI, runs on Linux.
 
@@ -9,11 +9,11 @@ Speech-to-text and local vision run on an Apple Silicon Mac (MLX). Everything el
 ```mermaid
 flowchart LR
   collect[collect] --> process[process]
-  process --> tmp[download to tmp]
-  tmp --> vad[speech gate]
+  process --> media[download or reuse media]
+  media --> vad[speech gate]
   vad -->|speech| stt[transcript]
   vad -->|silence| skip[skip STT]
-  tmp --> frames[scenes and frames]
+  media --> frames[scenes and frames]
   frames --> vis[vision]
   stt --> tl[timeline]
   skip --> tl
@@ -89,6 +89,7 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 | `mkb collect` / `process` | discovery only, or processing only |
 | `mkb status [kb]` | counts, last run, recent errors |
 | `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |
+| `mkb reprocess <kb> [--force]` | requeue done items; `--force` re-extracts from kept media |
 | `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars |
 | `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
 | `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` |
@@ -109,6 +110,8 @@ kbs/<kb>/
     <handle>/index.md
     <handle>/<id>.md       # the note
     <handle>/<id>.json     # sidecar (facts used to regenerate the note)
+  media/                   # gitignored kept downloads
+    <handle>/<id>.<ext>
   wiki/
     index.md
     topics/<slug>.md       # plus topics/index.md
@@ -122,7 +125,7 @@ The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is t
 
 - Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
 - Hosted calls go to OpenRouter with `provider.zdr = true`. The model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
-- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. The writer, `scripts/guard.py`, and `mkb validate` all refuse media under `kbs/`.
+- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `kbs/<kb>/media/` and gitignored. `scripts/guard.py` blocks a media file that is tracked or staged; `mkb validate` allows media only under `media/`.
 - Do not use your main TikTok account's cookies.
 
 ## Agents and skills

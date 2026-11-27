@@ -60,9 +60,17 @@ def test_full_run_builds_a_valid_kb(project: Path) -> None:
     assert (kb / "wiki/creators/index.md").is_file() and (kb / "wiki/syntheses/index.md").is_file()
     assert speech.note_relpath().startswith("notes/")
     assert len(read_manifest(kb)) == 3
-    # nothing heavy left behind; media never enters the KB
+    # tmp is cleared; videos stay under media/ (gitignored)
     assert not any((project / "tmp").rglob("*.*"))
-    assert not [p for p in kb.rglob("*") if p.suffix in {".mp4", ".wav", ".jpg", ".m4a"}]
+    kept = sorted(p.relative_to(kb).as_posix() for p in (kb / "media").rglob("*.mp4"))
+    assert kept == [
+        "media/fitcoach/7300000000000000001.mp4",
+        "media/fitcoach/7300000000000000003.mp4",
+        "media/liftlab/7300000000000000002.mp4",
+    ]
+    assert not [
+        p for p in kb.rglob("*") if p.suffix in {".wav", ".jpg", ".m4a"} and "media/" not in p.as_posix()
+    ]
 
 
 def test_rerun_and_fresh_state_are_byte_identical(project: Path) -> None:
@@ -129,6 +137,42 @@ def test_budget_cap_stops_the_run_and_leaves_the_rest_pending(project: Path) -> 
     report = run_kb("demo", s, load_secrets(), RunOptions(index=False, wiki_llm=False), overrides=FAKES)
     assert report.budget_exceeded
     assert report.counts.get("pending", 0) >= 1
+
+
+def test_kept_media_is_reused_when_notes_are_gone(project: Path) -> None:
+    _run()
+    kb = project / "kbs" / "demo"
+    kept = {p.name: p.read_bytes() for p in (kb / "media").rglob("*.mp4")}
+    assert len(kept) == 3
+    for p in list(kb.rglob("*")):
+        if "notes" in p.parts and p.suffix in {".md", ".json"} and p.name != "index.md":
+            p.unlink()
+    requeue("demo", _settings(), statuses=[Status.DONE])
+    FAKE.calls.clear()
+    again = _run()
+    assert again.counts == {"done": 3}
+    assert not [c for c in FAKE.calls if c.startswith("fetch")]
+    assert [c for c in FAKE.calls if c.startswith("transcribe")]
+    assert (kb / "notes/fitcoach/7300000000000000001.md").is_file()
+    assert validate_bundle(kb) == []
+    assert {p.name: p.read_bytes() for p in (kb / "media").rglob("*.mp4")} == kept
+
+
+def test_reprocess_force_reruns_from_kept_media(project: Path) -> None:
+    _run()
+    requeue("demo", _settings(), statuses=[Status.DONE])
+    FAKE.calls.clear()
+    report = run_kb(
+        "demo",
+        _settings(),
+        load_secrets(),
+        RunOptions(collect=False, index=False, command="reprocess", force=True),
+        overrides=FAKES,
+    )
+    assert report.counts == {"done": 3}
+    assert not [c for c in FAKE.calls if c.startswith("fetch")]
+    assert [c for c in FAKE.calls if c.startswith("transcribe")]
+    assert [c for c in FAKE.calls if c == "llm:summary"]
 
 
 # ---------------------------------------------------------------- remote-style sources (fake collector)

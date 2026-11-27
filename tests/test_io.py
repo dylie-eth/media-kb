@@ -104,6 +104,11 @@ def test_validate_catches_every_planted_problem(tmp_path: Path) -> None:
     for needle in ("empty", "wikilink", "media file", "[^v2]", "missing `type`", "notes/x.mp4"):
         assert needle in found, (needle, found)
     assert "wiki/e.md" in found
+    kept = tmp_path / "media/fitcoach/7300000000000000001.mp4"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"x")
+    found2 = "\n".join(str(p) for p in validate_bundle(tmp_path))
+    assert "media/fitcoach" not in found2
 
 
 def test_slug_safe_folder_falls_back_to_uid_or_unknown() -> None:
@@ -134,6 +139,9 @@ def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
     writer = KbWriter(tmp_path, T0)
     writer.apply([render_note(rec, "fitness"), render_sidecar(rec)])
     wiki = tmp_path / "wiki/creators/fitcoach.md"
+    media = tmp_path / "media/fitcoach" / f"{rec.attribution.video_id}.mp4"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"video")
     wiki.parent.mkdir(parents=True)
     wiki.write_text(
         "---\ntype: Creator\ntitle: '@fitcoach'\n---\n\n"
@@ -149,6 +157,8 @@ def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
     assert not (tmp_path / "notes/fitcoach" / f"{rec.attribution.video_id}.json").exists()
     assert (tmp_path / "wiki/creators/newcoach.md").is_file()
     assert not wiki.exists()
+    assert (tmp_path / "media/newcoach" / f"{rec.attribution.video_id}.mp4").read_bytes() == b"video"
+    assert not (tmp_path / "media/fitcoach").exists()
     assert "Keep me." in (tmp_path / "wiki/creators/newcoach.md").read_text()
     assert '"handle": "@newcoach"' in new_side.read_text()
 
@@ -177,3 +187,37 @@ def test_handle_rename_is_idempotent(tmp_path: Path) -> None:
     assert second == ()
     again = {str(p.relative_to(tmp_path)): p.read_bytes() for p in sorted(tmp_path.rglob("*")) if p.is_file()}
     assert again == snap
+
+
+def test_find_media_and_relpath(tmp_path: Path) -> None:
+    from mkb.paths import find_media, media_file_relpath
+
+    assert media_file_relpath("@FitCoach", "99", "7300000000000000001", ".MP4") == (
+        "media/fitcoach/7300000000000000001.mp4"
+    )
+    dest = tmp_path / "media/oldhandle/7300000000000000001.mp4"
+    dest.parent.mkdir(parents=True)
+    dest.write_bytes(b"x")
+    assert find_media(tmp_path, "7300000000000000001") == dest
+    assert find_media(tmp_path, "0") is None
+
+
+def test_guard_skips_gitignored_media_but_blocks_tracked(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / ".gitignore").write_text("kbs/**/media/\n*.mp4\n")
+    media = tmp_path / "kbs/demo/media/fitcoach/1.mp4"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"x")
+    guard = Path(__file__).resolve().parents[1] / "scripts" / "guard.py"
+
+    def run_guard(path: Path) -> int:
+        return subprocess.run(
+            [sys.executable, str(guard), str(path)], check=False, cwd=tmp_path, capture_output=True
+        ).returncode
+
+    assert run_guard(media) == 0
+    subprocess.run(["git", "add", "-f", "--", str(media)], cwd=tmp_path, check=True, capture_output=True)
+    assert run_guard(media) == 1

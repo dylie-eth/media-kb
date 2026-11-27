@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import subprocess  # noqa: TID251  # standalone hook; no mkb import
 import sys
 from pathlib import Path
 
@@ -28,11 +29,29 @@ SECRET = re.compile(
 )
 
 
+def _git_ok(args: list[str]) -> bool:
+    try:
+        r = subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return r.returncode == 0
+    except OSError:
+        return False
+
+
+def _tracked(path: Path) -> bool:
+    return _git_ok(["git", "ls-files", "--error-unmatch", "--", str(path)])
+
+
+def _ignored(path: Path) -> bool:
+    return _git_ok(["git", "check-ignore", "-q", "--", str(path)])
+
+
 def main(paths: list[str]) -> int:
     bad: list[str] = []
     for name in paths:
         p = Path(name)
         if p.suffix.lower() in MEDIA:
+            if _ignored(p) and not _tracked(p):
+                continue  # local kept media, gitignored
             bad.append(f"{name}: media file (media is never committed)")
         elif "cookie" in p.name.lower() and p.suffix == ".txt":
             bad.append(f"{name}: cookie jar")

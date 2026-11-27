@@ -333,7 +333,7 @@ class VideoMeta(Frozen):
 
 
 class MediaBundle(Frozen):
-    """Exists only while processing; never persisted."""
+    """Process-time handle; `video` may point at a kept file under `media/`."""
 
     video: Path | None
     images: tuple[Path, ...] = ()

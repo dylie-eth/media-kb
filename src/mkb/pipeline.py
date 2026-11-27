@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import logging
 import random
+import shutil
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -72,11 +73,19 @@ from mkb.models import (
     ToolInfo,
     Transcript,
     Usage,
+    VideoMeta,
     VideoRecord,
     VideoSummary,
 )
 from mkb.pacing import Breaker, Pacer
-from mkb.paths import find_sidecar, move_note_pair, relocate_by_uid
+from mkb.paths import (
+    find_media,
+    find_sidecar,
+    media_dir_relpath,
+    media_file_relpath,
+    move_note_pair,
+    relocate_by_uid,
+)
 from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
 from mkb.state import StateStore
@@ -207,6 +216,8 @@ class Run:
         run_id: str,
         now: datetime,
         lanes: Lanes | None = None,
+        *,
+        force: bool = False,
     ) -> None:
         self.kb, self.settings, self.p, self.store, self.run_id, self.now = (
             kb,
@@ -225,6 +236,7 @@ class Run:
         self.tally = Tally()
         self._vad: vad_mod.SpeechGater | None = None
         self.changed: list[str] = []
+        self.force = force
         self.seen_creators: dict[str, str] = {}
         self._creator_votes: dict[str, Counter[str]] = {}
 
@@ -417,8 +429,10 @@ class Run:
 
     async def process_one(self, item: ItemState) -> Outcome:
         prior = self._find_sidecar(item)
-        if prior is not None and all(
-            prior.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES
+        if (
+            prior is not None
+            and not self.force
+            and all(prior.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES)
         ):
             if prior.provenance.fingerprints.get("summary") == self.fps["summary"] and not prior.gaps():
                 rec = prior.model_copy(
@@ -430,6 +444,7 @@ class Run:
         reuse = (
             prior
             if prior is not None
+            and not self.force
             and prior.provenance.fingerprints.get("transcribe") == self.fps["transcribe"]
             and Gap.TRANSCRIPT not in prior.gaps()
             else None
@@ -442,7 +457,73 @@ class Run:
             finally:
                 self.tally.media_now -= 1
 
+    def _media_ids(self, item: ItemState) -> tuple[str | None, str | None]:
+        c = item.discovered.creator
+        if c is not None:
+            return c.handle, c.platform_user_id
+        prior = self._find_sidecar(item)
+        if prior is not None:
+            c = prior.attribution.creator
+            return c.handle, c.platform_user_id
+        return None, None
+
+    def _kept_media(self, item: ItemState) -> MediaBundle | None:
+        found = find_media(self.kb_dir, item.discovered.video_id)
+        if found is None:
+            return None
+        handle, uid = self._media_ids(item)
+        dest = self.kb_dir / (
+            media_dir_relpath(handle, uid, item.discovered.video_id)
+            if found.is_dir()
+            else media_file_relpath(handle, uid, item.discovered.video_id, found.suffix)
+        )
+        if found.resolve() != dest.resolve():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            found.rename(dest)
+            parent = found.parent
+            if parent.is_dir() and not any(parent.iterdir()):
+                parent.rmdir()
+            found = dest
+        prior = self._find_sidecar(item)
+        meta = prior.meta if prior is not None else VideoMeta.from_info({}, item.discovered, self.now)
+        if found.is_dir():
+            files = sorted(p for p in found.iterdir() if p.is_file())
+            images = tuple(p for p in files if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"})
+            audio = next((p for p in files if p.suffix.lower() in {".mp3", ".m4a", ".aac", ".wav"}), None)
+            video = next((p for p in files if p.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}), None)
+            if video is not None:
+                return MediaBundle(video=video, info=meta, tool="kept-media")
+            if images:
+                return MediaBundle(video=None, images=images, audio_src=audio, info=meta, tool="kept-media")
+            return None
+        return MediaBundle(video=found, info=meta, tool="kept-media")
+
+    def _store_media(self, item: ItemState, media: MediaBundle) -> MediaBundle:
+        handle, uid = self._media_ids(item)
+        vid = item.discovered.video_id
+        if media.video is not None and not media.images:
+            dest = self.kb_dir / media_file_relpath(handle, uid, vid, media.video.suffix)
+            return media.model_copy(update={"video": _place(media.video, dest)})
+        dest_dir = self.kb_dir / media_dir_relpath(handle, uid, vid)
+        images = tuple(_place(p, dest_dir / p.name) for p in media.images)
+        audio = _place(media.audio_src, dest_dir / media.audio_src.name) if media.audio_src else None
+        video = _place(media.video, dest_dir / media.video.name) if media.video else None
+        return media.model_copy(update={"video": video, "images": images, "audio_src": audio})
+
     async def _download(self, item: ItemState, ws: Workspace) -> MediaBundle:
+        media = self._kept_media(item)
+        if media is None:
+            media = self._store_media(item, await self._fetch_media(item, ws))
+        if media.info.duration_s is None and media.video is not None:
+            dur = await self.lanes.run(Lane.CPU, probe_duration, media.video)
+            media = media.model_copy(update={"info": media.info.model_copy(update={"duration_s": dur})})
+        if media.images and media.info.duration_s is None:
+            media = media.model_copy(
+                update={"info": media.info.model_copy(update={"duration_s": float(len(media.images))})}
+            )
+        return media
+
+    async def _fetch_media(self, item: ItemState, ws: Workspace) -> MediaBundle:
         d = item.discovered
         dl = next((x for x in (self.p.downloader(n) for n in DOWNLOADER_ORDER) if x.can_fetch(d)), None)
         if dl is None:
@@ -464,13 +545,6 @@ class Run:
         except (RateLimited, Blocked):
             self.breaker.fail()  # raises BreakerOpen at the threshold; the item then returns to pending
             raise
-        if media.info.duration_s is None and media.video is not None:
-            dur = await self.lanes.run(Lane.CPU, probe_duration, media.video)
-            media = media.model_copy(update={"info": media.info.model_copy(update={"duration_s": dur})})
-        if media.images and media.info.duration_s is None:
-            media = media.model_copy(
-                update={"info": media.info.model_copy(update={"duration_s": float(len(media.images))})}
-            )
         return media
 
     def vad(self) -> vad_mod.SpeechGater:
@@ -644,6 +718,13 @@ class Run:
         return snap
 
 
+def _place(src: Path, dest: Path) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if src.resolve() != dest.resolve():
+        shutil.copy2(src, dest)
+    return dest
+
+
 def _retrying[**P, T](fn: Callable[P, T]) -> Callable[P, T]:
     """In-stage retries for transient classes only (never RateLimited/Blocked)."""
     lo, hi = STAGE_RETRY_WAIT
@@ -669,6 +750,7 @@ class RunOptions:
     limit: int | None = None
     source: str | None = None
     command: str = "run"
+    force: bool = False  # re-extract from kept media even when fingerprints match
 
 
 def run_kb(
@@ -688,7 +770,7 @@ def run_kb(
         with store.writer_lock():
             store.recover(settings.project.tmp_dir)
             run_id = store.begin_run(kb, opts.command)
-            run = Run(kb, settings, providers, store, run_id, utcnow(), lanes)
+            run = Run(kb, settings, providers, store, run_id, utcnow(), lanes, force=opts.force)
             discovered = run.collect(opts.source) if opts.collect else 0
             with contextlib.ExitStack() as stack:
                 if (opts.process or opts.wiki) and _needs_local_server(settings, providers):
