@@ -189,17 +189,20 @@ def test_handle_rename_is_idempotent(tmp_path: Path) -> None:
     assert again == snap
 
 
-def test_find_media_and_relpath(tmp_path: Path) -> None:
-    from mkb.paths import find_media, media_file_relpath
+def test_media_store_gets_and_moves_to_current_handle(tmp_path: Path) -> None:
+    from mkb.paths import MediaStore
 
-    assert media_file_relpath("@FitCoach", "99", "7300000000000000001", ".MP4") == (
-        "media/fitcoach/7300000000000000001.mp4"
-    )
-    dest = tmp_path / "media/oldhandle/7300000000000000001.mp4"
-    dest.parent.mkdir(parents=True)
-    dest.write_bytes(b"x")
-    assert find_media(tmp_path, "7300000000000000001") == dest
-    assert find_media(tmp_path, "0") is None
+    store = MediaStore(tmp_path)
+    old = tmp_path / "media/oldhandle/7300000000000000001.mp4"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"x")
+    assert store.find("0") is None
+    got = store.get("7300000000000000001", "@FitCoach", "99")
+    assert got == tmp_path / "media/fitcoach/7300000000000000001.mp4"
+    assert got is not None and got.read_bytes() == b"x"
+    assert not old.exists()
+    video, images, audio = store.split(got)
+    assert video == got and images == () and audio is None
 
 
 def test_guard_skips_gitignored_media_but_blocks_tracked(tmp_path: Path) -> None:

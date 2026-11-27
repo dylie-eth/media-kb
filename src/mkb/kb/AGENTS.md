@@ -4,7 +4,7 @@ Notes, wiki, manifest, indexes, and `validate`. `mkb.paths` is the source of tru
 
 - Notes live at `notes/<handle>/<id>.md` with the sidecar beside them. The folder is a slug-safe handle, or the TikTok author id, or `_unknown`.
 - Creators are keyed by `platform_user_id` (manifest `creator_id`). A handle change on a run moves `notes/<old>/`, `media/<old>/`, and `wiki/creators/<old>.md` (`relocate_by_uid`); a second run is a no-op. Re-render so links stay valid.
-- Kept downloads live at `media/<handle>/<id>.<ext>` (gitignored). The pipeline writes those files; `KbWriter` writes notes, wiki, and the manifest, and still refuses a media suffix.
+- `MediaStore` owns `media/<handle>/<id>.<ext>` (gitignored). `KbWriter` writes notes, wiki, and the manifest, and still refuses a media suffix.
 - `KbWriter` writes are atomic and skip a file whose bytes would not change (`generated.at` is kept when it is the only difference).
 - Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's. Each creator page links to that creator's notes folder.
 - A synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.

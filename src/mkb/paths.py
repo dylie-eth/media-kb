@@ -1,8 +1,8 @@
 """KB bundle paths. One place, so the tree is not re-decided in every module.
 
-Notes live at `notes/<folder>/<id>.md` with the sidecar beside them. Kept downloads
-live at `media/<folder>/<id>.<ext>` (photo posts: `media/<folder>/<id>/`). The folder
-is a slug-safe creator handle, or the TikTok author id if there is no handle, or `_unknown`.
+Notes live at `notes/<folder>/<id>.md` with the sidecar beside them. `MediaStore` owns
+kept downloads at `media/<folder>/<id>.<ext>` (photo posts: `media/<folder>/<id>/`).
+The folder is a slug-safe creator handle, or the TikTok author id, or `_unknown`.
 Creators are keyed by that author id, so a handle change renames the folder.
 """
 
@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -23,25 +24,10 @@ INDEX: Final = "index.md"
 LOG: Final = "log.md"
 UNKNOWN: Final = "_unknown"
 QMD_MASK: Final = f"{INDEX},{NOTES}/**/*.md,{WIKI}/**/*.md"
-MEDIA_SUFFIXES: Final = frozenset(
-    {
-        ".mp4",
-        ".m4a",
-        ".mp3",
-        ".webm",
-        ".mov",
-        ".mkv",
-        ".wav",
-        ".aac",
-        ".part",
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif",
-        ".heic",
-    }
-)
+VIDEO_SUFFIXES: Final = frozenset({".mp4", ".mov", ".webm", ".mkv"})
+IMAGE_SUFFIXES: Final = frozenset({".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic"})
+AUDIO_SUFFIXES: Final = frozenset({".m4a", ".mp3", ".wav", ".aac"})
+MEDIA_SUFFIXES: Final = VIDEO_SUFFIXES | IMAGE_SUFFIXES | AUDIO_SUFFIXES | {".part"}
 NOTE_FILE: Final = re.compile(rf"{NOTES}/[^/]+/(\d{{15,20}})\.md$")
 
 _UNSAFE = re.compile(r"[^a-z0-9._-]+")
@@ -77,46 +63,105 @@ def sidecar_paths(kb_dir: Path) -> list[Path]:
     return sorted((kb_dir / NOTES).glob("*/*.json"))
 
 
-def media_file_relpath(handle: str | None, user_id: str | None, video_id: str, suffix: str) -> str:
-    ext = suffix if suffix.startswith(".") else f".{suffix}"
-    return f"{MEDIA}/{note_folder(handle, user_id)}/{video_id}{ext.lower()}"
+class MediaStore:
+    """Kept downloads at `media/<handle>/<id>.<ext>` (photo posts: `media/<handle>/<id>/`)."""
 
+    def __init__(self, kb_dir: Path) -> None:
+        self.root = kb_dir / MEDIA
 
-def media_dir_relpath(handle: str | None, user_id: str | None, video_id: str) -> str:
-    return f"{MEDIA}/{note_folder(handle, user_id)}/{video_id}"
+    def find(self, video_id: str) -> Path | None:
+        if not self.root.is_dir():
+            return None
+        files = [
+            p
+            for p in sorted(self.root.glob(f"*/{video_id}.*"))
+            if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES
+        ]
+        if files:
+            return files[0]
+        dirs = [p for p in sorted(self.root.glob(f"*/{video_id}")) if p.is_dir()]
+        return dirs[0] if dirs else None
 
+    def get(self, video_id: str, handle: str | None, user_id: str | None) -> Path | None:
+        """Locate kept media, moving it under the current handle folder if needed."""
+        found = self.find(video_id)
+        return None if found is None else self._move(found, self._dest(handle, user_id, video_id, found))
 
-def find_media(kb_dir: Path, video_id: str) -> Path | None:
-    """A kept file `media/<folder>/<id>.<ext>`, or a photo-post directory `media/<folder>/<id>/`."""
-    root = kb_dir / MEDIA
-    if not root.is_dir():
-        return None
-    files = [
-        p for p in sorted(root.glob(f"*/{video_id}.*")) if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES
-    ]
-    if files:
-        return files[0]
-    dirs = [p for p in sorted(root.glob(f"*/{video_id}")) if p.is_dir()]
-    return dirs[0] if dirs else None
+    def put(
+        self,
+        handle: str | None,
+        user_id: str | None,
+        video_id: str,
+        *,
+        video: Path | None = None,
+        images: Sequence[Path] = (),
+        audio: Path | None = None,
+    ) -> tuple[Path | None, tuple[Path, ...], Path | None]:
+        """Copy a fetched bundle into `media/` and return the kept paths."""
+        if video is not None and not images:
+            return self._copy(video, self._dest(handle, user_id, video_id, video)), (), None
+        dest = self.root / note_folder(handle, user_id) / video_id
+        return (
+            self._copy(video, dest / video.name) if video else None,
+            tuple(self._copy(p, dest / p.name) for p in images),
+            self._copy(audio, dest / audio.name) if audio else None,
+        )
 
+    def split(self, root: Path) -> tuple[Path | None, tuple[Path, ...], Path | None]:
+        """Classify a kept file or photo-post directory as (video, images, audio)."""
+        if root.is_file():
+            return root, (), None
+        files = sorted(p for p in root.iterdir() if p.is_file())
+        images = tuple(p for p in files if p.suffix.lower() in IMAGE_SUFFIXES)
+        audio = next((p for p in files if p.suffix.lower() in AUDIO_SUFFIXES), None)
+        video = next((p for p in files if p.suffix.lower() in VIDEO_SUFFIXES), None)
+        return video, images, audio
 
-def relocate_media_folder(kb_dir: Path, old_folder: str, new_folder: str) -> None:
-    if old_folder == new_folder:
-        return
-    src = kb_dir / MEDIA / old_folder
-    dest = kb_dir / MEDIA / new_folder
-    if not src.is_dir():
-        return
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists():
+    def held(self, path: Path) -> bool:
+        try:
+            return path.resolve().is_relative_to(self.root.resolve())
+        except (OSError, ValueError):
+            return False
+
+    def relocate_folder(self, old_folder: str, new_folder: str) -> None:
+        if old_folder == new_folder:
+            return
+        src, dest = self.root / old_folder, self.root / new_folder
+        if not src.is_dir():
+            return
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.exists():
+            src.rename(dest)
+            return
+        for child in list(src.iterdir()):
+            target = dest / child.name
+            if not target.exists():
+                child.rename(target)
+        self._rmdir_empty(src)
+
+    def _dest(self, handle: str | None, user_id: str | None, video_id: str, src: Path) -> Path:
+        folder = note_folder(handle, user_id)
+        if src.is_dir():
+            return self.root / folder / video_id
+        return self.root / folder / f"{video_id}{src.suffix.lower()}"
+
+    def _copy(self, src: Path, dest: Path) -> Path:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if src.resolve() != dest.resolve():
+            shutil.copy2(src, dest)
+        return dest
+
+    def _move(self, src: Path, dest: Path) -> Path:
+        if src.resolve() == dest.resolve():
+            return dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
         src.rename(dest)
-        return
-    for child in list(src.iterdir()):
-        target = dest / child.name
-        if not target.exists():
-            child.rename(target)
-    if src.is_dir() and not any(src.iterdir()):
-        src.rmdir()
+        self._rmdir_empty(src.parent)
+        return dest
+
+    def _rmdir_empty(self, path: Path) -> None:
+        if path != self.root and path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
 
 
 def relocate_by_uid(kb_dir: Path, current: Mapping[str, str]) -> tuple[str, ...]:
@@ -159,7 +204,7 @@ def relocate_by_uid(kb_dir: Path, current: Mapping[str, str]) -> tuple[str, ...]
                     move_note_pair(side, dest)
                     located.append(dest)
             _move_wiki_creator(kb_dir, old_folder, new_folder)
-            relocate_media_folder(kb_dir, old_folder, new_folder)
+            MediaStore(kb_dir).relocate_folder(old_folder, new_folder)
         for side in located:
             if _patch_sidecar_handle(side, wanted[uid]) or old_folder != new_folder:
                 moved.append(side.stem)

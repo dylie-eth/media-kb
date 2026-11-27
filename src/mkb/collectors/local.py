@@ -22,9 +22,8 @@ from mkb.models import (
     UrlsSrc,
     VideoMeta,
 )
+from mkb.paths import VIDEO_SUFFIXES
 from mkb.types import DataPolicy, KbName, Lane, utcnow
-
-VIDEO_SUFFIXES = (".mp4", ".mov", ".webm", ".mkv")
 
 
 class UrlListCollector:
@@ -83,7 +82,9 @@ class LocalFilesCollector:
     def discover(self, kb: KbName, source: SourceSpec, cursor: Cursor | None) -> DiscoveryPage:
         if not isinstance(source, LocalFilesSrc):
             raise TypeError(f"local-files collector cannot read {source.kind} sources")
-        files = sorted(p for p in source.path.iterdir() if p.suffix in VIDEO_SUFFIXES and p.stem.isdigit())
+        files = sorted(
+            p for p in source.path.iterdir() if p.suffix.lower() in VIDEO_SUFFIXES and p.stem.isdigit()
+        )
         now = utcnow()
         items: list[Discovered] = []
         for pos, p in enumerate(files, 1):

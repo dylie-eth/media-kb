@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from mkb.fsutil import split_frontmatter
 from mkb.models import ManifestRow, VideoRecord
-from mkb.paths import MEDIA, MEDIA_SUFFIXES
+from mkb.paths import MEDIA_SUFFIXES, MediaStore
 
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _FOOTREF = re.compile(r"\[\^([A-Za-z0-9_-]+)\](?!:)")
@@ -55,10 +55,9 @@ def validate_bundle(kb_dir: Path, *, only: set[Path] | None = None) -> list[Prob
         fm, _ = split_frontmatter(root.read_text())
         if "okf_version" not in fm:
             probs.append(Problem("index.md", "root index.md must declare okf_version"))
+    kept = MediaStore(kb_dir)
     for p in sorted(kb_dir.rglob("*")):
-        if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES:
-            if rel(p).split("/", 1)[0] == MEDIA:
-                continue
+        if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES and not kept.held(p):
             probs.append(Problem(rel(p), "media file outside media/"))
     for p in sorted(kb_dir.rglob("*.md")):
         if only is not None and p.resolve() not in only:

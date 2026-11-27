@@ -1,6 +1,6 @@
 # download
 
-Downloaded videos are kept at `kbs/<kb>/media/<handle>/<id>.<ext>` (gitignored). Frames and extracted audio stay under `tmp/` and are deleted after the note is written. Before a download, the pipeline reuses a kept file if one exists.
+The download stage asks `MediaStore` for a kept file at `media/<handle>/<id>.<ext>`, or fetches one and keeps it there (gitignored). Frames and extracted audio stay under `tmp/` and are deleted after the note is written.
 
 - Do not log cookies, signed CDN URLs, or comment text.
 - gallery-dl is a subprocess for photo posts and for videos yt-dlp cannot extract. Still GPL, still not a Python import.

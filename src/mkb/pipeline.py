@@ -7,7 +7,6 @@ import asyncio
 import contextlib
 import logging
 import random
-import shutil
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -78,14 +77,7 @@ from mkb.models import (
     VideoSummary,
 )
 from mkb.pacing import Breaker, Pacer
-from mkb.paths import (
-    find_media,
-    find_sidecar,
-    media_dir_relpath,
-    media_file_relpath,
-    move_note_pair,
-    relocate_by_uid,
-)
+from mkb.paths import MediaStore, find_sidecar, move_note_pair, relocate_by_uid
 from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
 from mkb.state import StateStore
@@ -228,6 +220,7 @@ class Run:
             now,
         )
         self.kb_dir = settings.kb_dir(kb)
+        self.media = MediaStore(self.kb_dir)
         self.writer = KbWriter(self.kb_dir, now)
         self.lanes = lanes or Lanes()
         self.pacer = Pacer(settings.ratelimit.download_gap_s)
@@ -429,24 +422,22 @@ class Run:
 
     async def process_one(self, item: ItemState) -> Outcome:
         prior = self._find_sidecar(item)
-        if (
-            prior is not None
-            and not self.force
-            and all(prior.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES)
+        reusable = None if self.force else prior
+        if reusable is not None and all(
+            reusable.provenance.fingerprints.get(s) == self.fps[s] for s in EXTRACTION_STAGES
         ):
-            if prior.provenance.fingerprints.get("summary") == self.fps["summary"] and not prior.gaps():
-                rec = prior.model_copy(
-                    update={"attribution": self._attribution(item, prior.attribution, prior.meta)}
+            if reusable.provenance.fingerprints.get("summary") == self.fps["summary"] and not reusable.gaps():
+                rec = reusable.model_copy(
+                    update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
                 )
                 return Done(rec.roundtrip(), adopted=True)
-            if Gap.VISUAL not in prior.gaps() and Gap.TRANSCRIPT not in prior.gaps():
-                return Done(await self._resummarize(item, prior), adopted=True)  # no download needed
+            if Gap.VISUAL not in reusable.gaps() and Gap.TRANSCRIPT not in reusable.gaps():
+                return Done(await self._resummarize(item, reusable), adopted=True)
         reuse = (
-            prior
-            if prior is not None
-            and not self.force
-            and prior.provenance.fingerprints.get("transcribe") == self.fps["transcribe"]
-            and Gap.TRANSCRIPT not in prior.gaps()
+            reusable
+            if reusable is not None
+            and reusable.provenance.fingerprints.get("transcribe") == self.fps["transcribe"]
+            and Gap.TRANSCRIPT not in reusable.gaps()
             else None
         )
         with Workspace.create(self.settings.project.tmp_dir, self.run_id, item.key) as ws:
@@ -457,63 +448,30 @@ class Run:
             finally:
                 self.tally.media_now -= 1
 
-    def _media_ids(self, item: ItemState) -> tuple[str | None, str | None]:
-        c = item.discovered.creator
-        if c is not None:
-            return c.handle, c.platform_user_id
-        prior = self._find_sidecar(item)
-        if prior is not None:
-            c = prior.attribution.creator
-            return c.handle, c.platform_user_id
-        return None, None
-
-    def _kept_media(self, item: ItemState) -> MediaBundle | None:
-        found = find_media(self.kb_dir, item.discovered.video_id)
-        if found is None:
-            return None
-        handle, uid = self._media_ids(item)
-        dest = self.kb_dir / (
-            media_dir_relpath(handle, uid, item.discovered.video_id)
-            if found.is_dir()
-            else media_file_relpath(handle, uid, item.discovered.video_id, found.suffix)
-        )
-        if found.resolve() != dest.resolve():
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            found.rename(dest)
-            parent = found.parent
-            if parent.is_dir() and not any(parent.iterdir()):
-                parent.rmdir()
-            found = dest
-        prior = self._find_sidecar(item)
-        meta = prior.meta if prior is not None else VideoMeta.from_info({}, item.discovered, self.now)
-        if found.is_dir():
-            files = sorted(p for p in found.iterdir() if p.is_file())
-            images = tuple(p for p in files if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif"})
-            audio = next((p for p in files if p.suffix.lower() in {".mp3", ".m4a", ".aac", ".wav"}), None)
-            video = next((p for p in files if p.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv"}), None)
-            if video is not None:
-                return MediaBundle(video=video, info=meta, tool="kept-media")
-            if images:
-                return MediaBundle(video=None, images=images, audio_src=audio, info=meta, tool="kept-media")
-            return None
-        return MediaBundle(video=found, info=meta, tool="kept-media")
-
-    def _store_media(self, item: ItemState, media: MediaBundle) -> MediaBundle:
-        handle, uid = self._media_ids(item)
-        vid = item.discovered.video_id
-        if media.video is not None and not media.images:
-            dest = self.kb_dir / media_file_relpath(handle, uid, vid, media.video.suffix)
-            return media.model_copy(update={"video": _place(media.video, dest)})
-        dest_dir = self.kb_dir / media_dir_relpath(handle, uid, vid)
-        images = tuple(_place(p, dest_dir / p.name) for p in media.images)
-        audio = _place(media.audio_src, dest_dir / media.audio_src.name) if media.audio_src else None
-        video = _place(media.video, dest_dir / media.video.name) if media.video else None
-        return media.model_copy(update={"video": video, "images": images, "audio_src": audio})
-
     async def _download(self, item: ItemState, ws: Workspace) -> MediaBundle:
-        media = self._kept_media(item)
+        prior = self._find_sidecar(item)
+        c = item.discovered.creator or (prior.attribution.creator if prior else None)
+        handle, uid = (c.handle, c.platform_user_id) if c else (None, None)
+        root = self.media.get(item.discovered.video_id, handle, uid)
+        media = None
+        if root is not None:
+            video, images, audio = self.media.split(root)
+            meta = prior.meta if prior is not None else VideoMeta.from_info({}, item.discovered, self.now)
+            if video is not None:
+                media = MediaBundle(video=video, info=meta, tool="kept-media")
+            elif images:
+                media = MediaBundle(video=None, images=images, audio_src=audio, info=meta, tool="kept-media")
         if media is None:
-            media = self._store_media(item, await self._fetch_media(item, ws))
+            media = await self._fetch_media(item, ws)
+            video, images, audio = self.media.put(
+                handle,
+                uid,
+                item.discovered.video_id,
+                video=media.video,
+                images=media.images,
+                audio=media.audio_src,
+            )
+            media = media.model_copy(update={"video": video, "images": images, "audio_src": audio})
         if media.info.duration_s is None and media.video is not None:
             dur = await self.lanes.run(Lane.CPU, probe_duration, media.video)
             media = media.model_copy(update={"info": media.info.model_copy(update={"duration_s": dur})})
@@ -716,13 +674,6 @@ class Run:
         changes += wiki.compile(snap, self.kb_dir, llm)
         self.changed += self.writer.apply(changes).written
         return snap
-
-
-def _place(src: Path, dest: Path) -> Path:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if src.resolve() != dest.resolve():
-        shutil.copy2(src, dest)
-    return dest
 
 
 def _retrying[**P, T](fn: Callable[P, T]) -> Callable[P, T]:

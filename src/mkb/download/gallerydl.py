@@ -10,12 +10,9 @@ from mkb.errors import ExtractorBroken
 from mkb.fsutil import Workspace
 from mkb.models import Discovered, MediaBundle, VideoMeta
 from mkb.net import gallerydl_args
+from mkb.paths import AUDIO_SUFFIXES, IMAGE_SUFFIXES, VIDEO_SUFFIXES
 from mkb.proc import run
 from mkb.types import DataPolicy, Lane, utcnow
-
-IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
-AUDIO_SUFFIXES = (".mp3", ".m4a", ".aac")
-VIDEO_SUFFIXES = (".mp4", ".mov", ".webm")
 
 
 class GalleryDlDownloader:

@@ -1,6 +1,6 @@
 # Knowledgebase layout
 
-Each KB is an OKF v0.3 bundle at `kbs/<kb>/`. `src/mkb/paths.py` is the code that names these paths.
+Each KB is an OKF v0.3 bundle at `kbs/<kb>/`. `src/mkb/paths.py` names these paths; `MediaStore` owns `media/`.
 
 ## Tree
 
@@ -33,7 +33,7 @@ kbs/<kb>/
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 
-Downloaded videos are kept under `media/` so a later run can transcribe or summarize without downloading again, including when the note or manifest row is missing. Frames and extracted audio still live under `tmp/` and are deleted after the note is written. `media/` is gitignored; `scripts/guard.py` still blocks a media file that is tracked or staged.
+Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a later run, even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks a media file that is tracked or staged.
 
 ## Grouping
 

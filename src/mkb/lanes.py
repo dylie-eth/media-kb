@@ -12,7 +12,7 @@ from mkb.types import Lane
 
 @dataclass(frozen=True, slots=True)
 class LaneCfg:
-    media_tokens: int = 4  # videos alive at once (download -> temp dir deleted); bounds disk
+    media_tokens: int = 4  # videos in flight at once; bounds disk and work
     cpu: int = 2
     net: int = 4
 

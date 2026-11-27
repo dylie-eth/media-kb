@@ -4,7 +4,7 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 
 ## What matters most
 
-1. **Keep media, never commit it.** Downloaded videos live at `kbs/<kb>/media/<handle>/<id>.<ext>` and are gitignored. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. If a note is missing but the file is still on disk, processing reuses it. `scripts/guard.py` blocks committed media; `mkb validate` allows media only under `media/`.
+1. **Keep media, never commit it.** Videos live at `kbs/<kb>/media/<handle>/<id>.<ext>` (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks committed media; `mkb validate` allows media only under `media/`.
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
 3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
 4. **One config file:** `mkb.toml`. Defaults live in `config.py`. Env overrides use `MKB_<SECTION>__<KEY>`. Secrets only in `.env`.
