@@ -14,7 +14,7 @@ Six statuses, with allowed transitions in `states.py`: `pending`, `processing`, 
 
 ## Privacy and providers
 
-There is one default provider per stage: MLX on the Mac for STT and vision, OpenRouter with zero data retention (or local) for summaries and wiki. A new adapter is one module, one registry row, and a passing contract test.
+Providers are chosen at the config/registry boundary (`stt.backend`, `llm.vision` / `summary` / `wiki`). Defaults are MLX STT and vision on the Mac, faster-whisper (CPU int8) on Linux, and OpenRouter with zero data retention (or local) for summaries and wiki. `llm.summarize` (default false) gates the in-process summary LLM; otherwise the note keeps a summary gap and `mkb summaries put` writes the same `VideoSummary` through the same renderer. A new adapter is one module, one registry row, and a passing contract test.
 
 `privacy.local_only = true` forbids hosted calls. Hosted requests always set `provider.zdr = true`. The OpenRouter model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`). The OpenRouter key lives in `.env` as `MKB_OPENROUTER_API_KEY`.
 

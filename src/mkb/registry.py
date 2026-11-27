@@ -24,6 +24,8 @@ PROVIDERS: Final[Mapping[tuple[Kind, str], str]] = {
     ("downloader", "gallery-dl"): "mkb.download.gallerydl:GalleryDlDownloader",  # photo posts + fallback
     ("downloader", "ytdlp"): "mkb.download.ytdlp:YtDlpDownloader",
     ("transcriber", "default"): "mkb.extract.stt:MlxAudioTranscriber",
+    ("transcriber", "mlx"): "mkb.extract.stt:MlxAudioTranscriber",
+    ("transcriber", "faster-whisper"): "mkb.extract.stt:FasterWhisperTranscriber",
     ("llm", "default"): "mkb.llm.client:OpenAICompatLlm",
     ("wiki", "default"): "mkb.kb.wiki:MkbCompiler",
     ("search", "default"): "mkb.search.qmd:QmdIndex",
@@ -84,18 +86,38 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
     for binary in ("ffmpeg", "ffprobe", "qmd", "gallery-dl", "node"):
         path = shutil.which(binary)
         out.append(ProviderStatus(binary, path is not None, path or "not on PATH"))
+    backend = settings.stt.resolved()
     for mod, why in (
         ("yt_dlp", "downloads"),
         ("onnxruntime", "speech gate"),
         ("mlx_audio", "Mac STT (mac extra)"),
-        ("mlx_vlm", "local vision/summary (mac extra)"),
+        ("mlx_vlm", "local vision (mac extra)"),
+        ("faster_whisper", "Linux STT (linux extra)"),
     ):
         try:
             m = importlib.import_module(mod)
             out.append(ProviderStatus(mod, True, f"{getattr(m, '__version__', 'installed')} ({why})"))
         except Exception:
             out.append(ProviderStatus(mod, False, f"not importable ({why})"))
-    hosted = [r for r in ("vision", "summary", "wiki") if getattr(settings.llm, r) == "openrouter"]
+    out.append(
+        ProviderStatus(
+            "stt",
+            True,
+            f"{backend} (stt.backend={settings.stt.backend}, model={settings.stt.model})",
+        )
+    )
+    out.append(
+        ProviderStatus(
+            "summarize",
+            True,
+            "on" if settings.llm.summarize else "off — notes keep a summary gap; see mkb summaries pending",
+        )
+    )
+    hosted = [
+        r
+        for r in ("vision", "wiki") + (("summary",) if settings.llm.summarize else ())
+        if getattr(settings.llm, r) == "openrouter"
+    ]
     if hosted:
         has = secrets.openrouter_api_key is not None
         out.append(

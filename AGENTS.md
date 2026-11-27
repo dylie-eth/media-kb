@@ -36,16 +36,16 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 
 ## Commands
 
-- Setup: `uv sync --extra mac --group dev` · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
-- Build: `mkb run <kb>` (collect → process → wiki → index)
-- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql`
+- Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
+- Build: `mkb run <kb>` (collect → process → wiki → index). On the VM, follow `docs/runner.md`.
+- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `summaries pending` / `summaries put`
 - Before committing: `uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest`
 
 ## Do and don't
 
 - Change KBs with `mkb` commands. After a template change, run `mkb render <kb>`.
 - Answer questions with the `media-kb-ask` skill. Say when the KB does not cover something.
-- Commits: `kb(<kb>): …` for data, `feat|fix|refactor|docs(mkb): …` for code. Never commit `state/`, `tmp/`, `.qmd/`, `.env`, cookies, or media.
+- Commits: `kb(<kb>): …` for data, `feat|fix|refactor|docs(mkb): …` for code. Never commit `state/`, `tmp/`, `.qmd/`, `.env`, cookies, media, or `model-cache/`.
 - Don't hand-edit video notes, sidecars, or `manifest.jsonl`.
 - Don't add DuckDB, a vector DB, a queue server, a second config file, or a GPL Python dependency (gallery-dl stays a subprocess).
 - Don't put cookies, API keys, or signed CDN URLs in logs or files.

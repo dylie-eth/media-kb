@@ -1,5 +1,7 @@
-"""Mac STT through mlx-audio (Parakeet TDT v3; Whisper large-v3-turbo for other languages) and the
-hallucination filters every transcript goes through."""
+"""STT backends and the hallucination filters every transcript goes through.
+
+mlx-audio (Parakeet / Whisper turbo) on Apple Silicon; faster-whisper (CTranslate2, CPU int8) on Linux.
+"""
 
 from __future__ import annotations
 
@@ -138,5 +140,62 @@ class MlxAudioTranscriber:
             language=language if re.fullmatch(r"[a-z]{2,3}", language) else None,
             model=repo.split("/")[-1],
             segments=kept,
+            speech_s=gate.speech_s,
+        )
+
+
+class FasterWhisperTranscriber:
+    name: ClassVar[str] = "faster-whisper"
+    lane: ClassVar[Lane] = Lane.CPU
+    data_policy: ClassVar[DataPolicy] = DataPolicy.LOCAL
+
+    def __init__(self, settings: Settings, secrets: Secrets) -> None:
+        try:
+            from faster_whisper import WhisperModel  # pyright: ignore[reportMissingImports]
+
+            self._ver = importlib.metadata.version("faster-whisper")
+        except (ImportError, importlib.metadata.PackageNotFoundError) as e:
+            raise ProviderUnavailable("speech-to-text needs the linux extra: uv sync --extra linux") from e
+        self._WhisperModel = WhisperModel
+        self._name = settings.stt.model
+        self._cache = settings.project.model_cache_dir
+        self._model: Any = None
+
+    def version(self) -> str:
+        return f"faster-whisper/{self._ver}+{self._name}+int8"
+
+    def _load(self) -> Any:
+        if self._model is None:
+            root = self._cache.expanduser()
+            root.mkdir(parents=True, exist_ok=True)
+            self._model = self._WhisperModel(
+                self._name, device="cpu", compute_type="int8", download_root=str(root)
+            )
+        return self._model
+
+    def transcribe(self, audio: Path, gate: SpeechGate, lang: LangCode | None) -> Transcript:
+        if not gate.has_speech:
+            return Transcript(source="none", skipped_reason="no_speech", speech_s=gate.speech_s)
+        code = lang.split("-")[0] if lang else None
+        try:
+            segments, info = self._load().transcribe(str(audio), language=code, vad_filter=False, beam_size=1)
+            segs = [
+                Segment(
+                    start_s=max(0.0, float(s.start)),
+                    end_s=max(float(s.end), float(s.start), 0.0),
+                    text=str(s.text).strip(),
+                    avg_logprob=float(s.avg_logprob) if s.avg_logprob is not None else None,
+                )
+                for s in segments
+                if str(s.text).strip()
+            ]
+            language = str(info.language or code or "und")[:3].lower()
+        except Exception as e:
+            raise ModelError(f"{self._name}: {e}") from e
+        return Transcript(
+            source="stt",
+            language=language if re.fullmatch(r"[a-z]{2,3}", language) else None,
+            model=self._name,
+            segments=filter_segments(segs, gate, None),
             speech_s=gate.speech_s,
         )

@@ -169,6 +169,11 @@
           "title": "Openrouter Model",
           "type": "string"
         },
+        "summarize": {
+          "default": false,
+          "title": "Summarize",
+          "type": "boolean"
+        },
         "summary": {
           "$ref": "#/$defs/LlmTarget",
           "default": "openrouter"
@@ -431,6 +436,12 @@
           "title": "Min Free Disk Gb",
           "type": "number"
         },
+        "model_cache_dir": {
+          "default": "model-cache",
+          "format": "path",
+          "title": "Model Cache Dir",
+          "type": "string"
+        },
         "state_dir": {
           "default": "state",
           "format": "path",
@@ -524,6 +535,30 @@
         }
       ]
     },
+    "SttBackend": {
+      "enum": [
+        "auto",
+        "mlx",
+        "faster-whisper"
+      ],
+      "type": "string"
+    },
+    "SttCfg": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/SttBackend",
+          "default": "auto"
+        },
+        "model": {
+          "default": "small",
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "title": "SttCfg",
+      "type": "object"
+    },
     "UrlsSrc": {
       "additionalProperties": false,
       "properties": {
@@ -612,12 +647,16 @@
       "default": {
         "kbs_dir": "kbs",
         "min_free_disk_gb": 5.0,
+        "model_cache_dir": "model-cache",
         "state_dir": "state",
         "tmp_dir": "tmp"
       }
     },
     "ratelimit": {
       "$ref": "#/$defs/RateLimitCfg"
+    },
+    "stt": {
+      "$ref": "#/$defs/SttCfg"
     }
   },
   "title": "Settings",

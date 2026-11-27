@@ -70,7 +70,7 @@ class StoreMachine(RuleBasedStateMachine):
     @rule(to=st.sampled_from(list(Status)))
     def illegal_moves_raise(self, to: Status) -> None:
         for item in self.store.items(KB)[:3]:
-            if to not in TRANSITIONS[item.status]:
+            if to != item.status and to not in TRANSITIONS[item.status]:
                 with pytest.raises(IllegalTransition):
                     self.store.transition(item, to)
 

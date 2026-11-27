@@ -175,6 +175,38 @@ def test_reprocess_force_reruns_from_kept_media(project: Path) -> None:
     assert [c for c in FAKE.calls if c == "llm:summary"]
 
 
+def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
+    import json
+
+    from mkb.kb.render import timeline_of
+    from mkb.summaries import pending, put
+    from mkb.testing.fakes import FakeLlm
+
+    s = _settings().model_copy(update={"llm": _settings().llm.model_copy(update={"summarize": False})})
+    run_kb("demo", s, load_secrets(), OPTS, overrides=FAKES)
+    assert not [c for c in FAKE.calls if c == "llm:summary"]
+    recs = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}
+    speech = recs["7300000000000000001"]
+    assert speech.summary is None and Gap.SUMMARY in speech.gaps()
+    note = (project / "kbs" / "demo" / speech.note_relpath()).read_text()
+    assert "Not available yet (summary gap)" in note
+    payload = pending("demo", s)
+    assert payload["system"] and payload["schema"]["title"] == "VideoSummary"
+    item = next(i for i in payload["items"] if i["video_id"] == speech.attribution.video_id)
+    assert item["user"] and item["note_path"] == speech.note_relpath()
+    raw = json.dumps(FakeLlm(s, load_secrets())._summary(None, {"timeline": timeline_of(speech)}))  # type: ignore[arg-type]
+    put("demo", s, load_secrets(), speech.attribution.video_id, raw)
+    filled = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}[
+        "7300000000000000001"
+    ]
+    assert filled.summary is not None and Gap.SUMMARY not in filled.gaps()
+    assert "summaries-put" in (
+        filled.provenance.tools.get("summary").name if filled.provenance.tools.get("summary") else ""
+    )
+    body = (project / "kbs" / "demo" / filled.note_relpath()).read_text()
+    assert filled.summary.title in body and "Not available yet (summary gap)" not in body
+
+
 # ---------------------------------------------------------------- remote-style sources (fake collector)
 
 

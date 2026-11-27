@@ -101,7 +101,10 @@ class Providers:
         self, settings: Settings, secrets: Secrets, overrides: Mapping[tuple[Kind, str], str] | None = None
     ) -> None:
         self.settings, self.secrets = settings, secrets
-        self.table: dict[tuple[Kind, str], str] = {**PROVIDERS, **(overrides or {})}
+        table = dict(PROVIDERS)
+        table[("transcriber", "default")] = PROVIDERS[("transcriber", settings.stt.resolved())]
+        table.update(overrides or {})
+        self.table: dict[tuple[Kind, str], str] = table
         self._cache: dict[tuple[str, str], Any] = {}
 
     def _get[P](self, kind: Kind, name: str, proto: type[P], **kw: Any) -> P:
@@ -138,6 +141,8 @@ class Providers:
         t = fingerprint(
             "transcribe",
             self.table[("transcriber", "default")],
+            s.stt.resolved(),
+            s.stt.model,
             stt_mod.PARAKEET,
             stt_mod.WHISPER,
             stt_mod.MIN_LOGPROB,
@@ -432,6 +437,11 @@ class Run:
                 )
                 return Done(rec.roundtrip(), adopted=True)
             if Gap.VISUAL not in reusable.gaps() and Gap.TRANSCRIPT not in reusable.gaps():
+                if not self.settings.llm.summarize:
+                    rec = reusable.model_copy(
+                        update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
+                    )
+                    return Done(rec.roundtrip(), adopted=True)
                 return Done(await self._resummarize(item, reusable), adopted=True)
         reuse = (
             reusable
@@ -550,7 +560,11 @@ class Run:
         if not sampled.frames:
             return None, None
         self._check_budget()
-        llm = self.p.llm("vision")
+        try:
+            llm = self.p.llm("vision")
+        except ProviderUnavailable as e:
+            log.warning("observe skipped: %s", e)
+            return None, None
         try:
             obs, usage = await self.lanes.run(
                 llm.lane, _retrying(observe_frames), llm, sampled.frames, media.info
@@ -562,6 +576,8 @@ class Run:
         return obs, ToolInfo(name=llm.endpoint, version=llm.version(), data_policy=llm.data_policy)
 
     async def _summary(self, rec: VideoRecord) -> tuple[VideoSummary | None, ToolInfo | None]:
+        if not self.settings.llm.summarize:
+            return None, None
         tl = timeline_of(rec)
         if not tl.events:
             return None, None
@@ -764,8 +780,16 @@ def run_kb(
 def _process_and_finalize(run: Run, opts: RunOptions, secrets: Secrets) -> None:
     settings, providers = run.settings, run.p
     if opts.process:
-        for role in ("vision", "summary"):  # preflight: config, key and policy errors surface now
-            providers.llm(role)
+        roles: list[LlmRole] = ["vision"]
+        if settings.llm.summarize:
+            roles.append("summary")
+        for role in roles:  # preflight: config, key and policy errors surface now
+            try:
+                providers.llm(role)
+            except ProviderUnavailable as e:
+                if role == "summary":
+                    raise
+                log.warning("vision unavailable (%s); items will keep a visual gap", e)
         try:
             asyncio.run(run.process(opts.limit or settings.ratelimit.max_downloads_per_run))
         except KeyboardInterrupt:
@@ -779,7 +803,10 @@ def _process_and_finalize(run: Run, opts: RunOptions, secrets: Secrets) -> None:
 
 def _needs_local_server(settings: Settings, providers: Providers) -> bool:
     real = providers.table[("llm", "default")] == PROVIDERS[("llm", "default")]
-    return real and "local" in (settings.llm.vision, settings.llm.summary, settings.llm.wiki)
+    roles = [settings.llm.vision, settings.llm.wiki]
+    if settings.llm.summarize:
+        roles.append(settings.llm.summary)
+    return real and "local" in roles
 
 
 def _llm_ok(settings: Settings, secrets: Secrets, providers: Providers) -> bool:

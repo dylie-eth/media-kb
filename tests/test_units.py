@@ -92,9 +92,30 @@ def test_defaults_toml_and_env_layering(tmp_path: Path, monkeypatch: pytest.Monk
     assert s.llm.summary == "openrouter" and s.ratelimit.max_downloads_per_run == 7
 
 
+def test_stt_auto_resolves_by_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mkb.config import SttCfg
+
+    monkeypatch.setattr("mkb.config.sys.platform", "linux")
+    assert SttCfg().resolved() == "faster-whisper"
+    monkeypatch.setattr("mkb.config.sys.platform", "darwin")
+    assert SttCfg().resolved() == "mlx"
+    assert SttCfg(backend="faster-whisper").resolved() == "faster-whisper"
+
+
 def test_local_only_forbids_hosted_targets(tmp_path: Path) -> None:
     with pytest.raises(PolicyError):
-        load_settings(_toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nsummary = "openrouter"\n' + KB))
+        load_settings(
+            _toml(
+                tmp_path,
+                '[privacy]\nlocal_only = true\n[llm]\nsummarize = true\nsummary = "openrouter"\n' + KB,
+            )
+        )
+    with pytest.raises(PolicyError):
+        load_settings(_toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nvision = "openrouter"\n' + KB))
+    ok = load_settings(
+        _toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nsummary = "openrouter"\nwiki = "local"\n' + KB)
+    )
+    assert ok.llm.summary == "openrouter" and not ok.llm.summarize
 
 
 def test_liked_and_saved_sources_need_cookies(tmp_path: Path) -> None:

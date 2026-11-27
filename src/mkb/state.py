@@ -186,7 +186,8 @@ class StateStore:
     def transition(self, item: ItemState, to: Status, **fields: Any) -> ItemState:
         current = self.get(item.kb, item.key)
         frm = current.status if current else item.status
-        check_transition(frm, to)
+        if to != frm:
+            check_transition(frm, to)
         unknown = set(fields) - _FIELDS
         if unknown:
             raise TypeError(f"unknown state fields: {unknown}")

@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
@@ -17,7 +18,7 @@ from pydantic_settings import (
 
 from mkb.errors import ConfigError, PolicyError
 from mkb.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
-from mkb.types import KbName, LlmRole, LlmTarget
+from mkb.types import KbName, LlmRole, LlmTarget, SttBackend
 
 
 class Section(BaseModel):
@@ -28,6 +29,7 @@ class ProjectCfg(Section):
     kbs_dir: Path = Path("kbs")
     state_dir: Path = Path("state")
     tmp_dir: Path = Path("tmp")
+    model_cache_dir: Path = Path("model-cache")  # not .cache: survives box replacement
     min_free_disk_gb: float = 5.0
 
 
@@ -61,6 +63,7 @@ class LlmCfg(Section):
     wiki: LlmTarget = "openrouter"
     local_model: str = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
     openrouter_model: str = "anthropic/claude-haiku-5.5"
+    summarize: bool = False  # true: call the summary LLM during process; else leave a summary gap
     max_usd_per_run: float = Field(default=5.0, ge=0)
 
     def target(self, role: LlmRole) -> LlmTarget:
@@ -70,6 +73,16 @@ class LlmCfg(Section):
             "wiki": self.wiki,
         }
         return targets[role]
+
+
+class SttCfg(Section):
+    backend: SttBackend = "auto"  # mlx on macOS, faster-whisper on Linux
+    model: str = "small"  # faster-whisper size or repo; ignored by mlx
+
+    def resolved(self) -> Literal["mlx", "faster-whisper"]:
+        if self.backend != "auto":
+            return self.backend
+        return "mlx" if sys.platform == "darwin" else "faster-whisper"
 
 
 class KBCfg(Section):
@@ -89,12 +102,14 @@ class Settings(BaseSettings):
     network: NetworkCfg = NetworkCfg()
     ratelimit: RateLimitCfg = Field(default_factory=RateLimitCfg)
     llm: LlmCfg = Field(default_factory=LlmCfg)
+    stt: SttCfg = Field(default_factory=SttCfg)
     kbs: dict[KbName, KBCfg] = {}
 
     @model_validator(mode="after")
     def _cross_checks(self) -> Self:
         if self.privacy.local_only:
-            bad = [r for r in ("vision", "summary", "wiki") if getattr(self.llm, r) != "local"]
+            roles = ["vision", "wiki"] + (["summary"] if self.llm.summarize else [])
+            bad = [r for r in roles if getattr(self.llm, r) != "local"]
             if bad:
                 raise PolicyError(f"privacy.local_only=true forbids hosted llm roles: {', '.join(bad)}")
         for name, kb in self.kbs.items():

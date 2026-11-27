@@ -128,6 +128,7 @@ tmp_dir = "tmp"
 vision = "local"
 summary = "local"
 wiki = "local"
+summarize = true
 
 [ratelimit]
 download_gap_s = [0, 0.01]

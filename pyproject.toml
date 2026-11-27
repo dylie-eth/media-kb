@@ -26,6 +26,7 @@ mac = [
   "mlx-audio>=0.6.8,<0.7; sys_platform == 'darwin' and platform_machine == 'arm64'",
   "mlx-vlm>=0.8.1,<0.9; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
+linux = ["faster-whisper>=1.1,<2", "av>=11,<19"]  # av 19 dropped metadata_errors used by faster-whisper
 mcp = ["fastmcp>=4.2,<5"]
 
 [dependency-groups]

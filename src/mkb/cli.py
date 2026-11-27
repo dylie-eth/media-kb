@@ -43,6 +43,8 @@ from mkb.registry import available
 from mkb.search.catalog import query as sql_query
 from mkb.state import StateStore
 from mkb.states import Status
+from mkb.summaries import pending as summaries_pending
+from mkb.summaries import put as summaries_put
 from mkb.types import Kind
 
 app = typer.Typer(
@@ -54,9 +56,11 @@ app = typer.Typer(
 state_app = typer.Typer(no_args_is_help=True, help="State database maintenance.")
 schema_app = typer.Typer(no_args_is_help=True, help="JSON Schemas for the file formats.")
 config_app = typer.Typer(no_args_is_help=True, help="Inspect configuration.")
+summaries_app = typer.Typer(no_args_is_help=True, help="External summarizer: list gaps, put a VideoSummary.")
 app.add_typer(state_app, name="state")
 app.add_typer(schema_app, name="schema")
 app.add_typer(config_app, name="config")
+app.add_typer(summaries_app, name="summaries")
 out = Console()
 err = Console(stderr=True)
 
@@ -138,15 +142,20 @@ def doctor() -> None:
     try:
         settings, secrets = _load()
         t.add_row("config", "yes", f"{CTX.config} ({len(settings.kbs)} KBs)")
+        optional = {"mlx_audio", "mlx_vlm", "faster_whisper"}
+        if settings.stt.resolved() == "faster-whisper":
+            optional -= {"faster_whisper"}
+        if settings.stt.resolved() == "mlx":
+            optional -= {"mlx_audio"}
+        if settings.llm.vision == "local":
+            optional -= {"mlx_vlm"}
         for st in available(settings, secrets):
             t.add_row(st.name, "yes" if st.ok else "[red]no[/red]", st.detail)
-            ok_all &= st.ok or st.name in ("mlx_audio", "mlx_vlm")
+            ok_all &= st.ok or st.name in optional
     except MkbError as e:
         t.add_row("config", "[red]no[/red]", str(e))
         ok_all = False
     out.print(t)
-    if sys.platform != "darwin":
-        out.print("[yellow]note:[/yellow] not macOS: STT and local vision (MLX) cannot run here.")
     raise typer.Exit(0 if ok_all else 1)
 
 
@@ -218,7 +227,7 @@ def status(kb: Annotated[str | None, typer.Argument()] = None) -> None:
                 when = last.finished_at.astimezone()
                 out.print(f"  last run {last.run_id} ({last.command}) finished {when:%Y-%m-%d %H:%M %Z}")
             for e in store.last_errors(name, 5):
-                out.print(f"  [red]{e['error_class']}[/red] {e['key']}: {str(e['message'])[:120]}")
+                out.print(f"  [red]{e['error_class']}[/red] {e['key']}: {str(e['last_error'])[:120]}")
     finally:
         store.close()
 
@@ -374,6 +383,35 @@ def sql(
     out.print(t)
 
 
+@summaries_app.command("pending")
+def summaries_pending_cmd(
+    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """List notes that still have a summary gap, with prompts and the VideoSummary schema."""
+    settings, _ = _load()
+    payload = summaries_pending(kb, settings)
+    if as_json:
+        out.print_json(data=payload)
+        return
+    items = payload["items"]
+    out.print(f"{len(items)} pending in {kb}")
+    for it in items:
+        out.print(f"  {it['video_id']}  {it['note_path']}")
+
+
+@summaries_app.command("put")
+def summaries_put_cmd(
+    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    video_id: Annotated[str, typer.Argument(help="TikTok video id.")],
+    src: Annotated[Path, typer.Argument(help="JSON file matching VideoSummary.")],
+) -> None:
+    """Validate a VideoSummary and write it through the same note renderer as the LLM path."""
+    settings, secrets = _load()
+    rec = summaries_put(kb, settings, secrets, video_id, src.read_text())
+    out.print(f"wrote {rec.note_relpath()}")
+
+
 @app.command()
 def validate(kb: KbArg) -> None:
     """Check the bundle: OKF frontmatter, links, citations, qmd metadata, sidecars, manifest."""
@@ -451,10 +489,15 @@ INIT_TOML = """\
 [privacy]
 local_only = false
 
+[stt]
+# backend = "auto"          # mlx on macOS, faster-whisper on Linux
+# model   = "small"
+
 [llm]
-vision  = "local"
-summary = "openrouter"
-wiki    = "openrouter"
+vision    = "local"         # "openrouter" on Linux / this VM
+summary   = "openrouter"
+wiki      = "openrouter"
+# summarize = false         # true: call the summary LLM during process
 
 [kbs.{kb}]
 title = "My KB"
