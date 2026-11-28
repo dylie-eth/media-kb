@@ -1,5 +1,7 @@
 """Layered config: defaults, user file, cwd mkb.toml, cwd mkb.local.toml, MKB_* env.
 
+TOML files are loaded by `TomlConfigSettingsSource` (`deep_merge=True`). Path fields are
+resolved against the file that set them; leftovers (defaults and env) against cwd.
 Secrets live only in `Secrets` (env + .env), so Settings stays secret-free and printable
 (`mkb config show`).
 """
@@ -8,8 +10,8 @@ from __future__ import annotations
 
 import os
 import sys
-import tomllib
 from collections.abc import Mapping
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Self
 
@@ -18,6 +20,7 @@ from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
+    TomlConfigSettingsSource,
 )
 
 from mkb.core.errors import ConfigError, PolicyError
@@ -134,12 +137,12 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # Highest first: CLI/init, MKB_* env, then merged TOML layers. No .env here: secrets only.
-        sources: list[PydanticBaseSettingsSource] = [init_settings, env_settings]
-        merged = _merged_toml(cls.toml_path)
-        if merged:
-            sources.append(_DictSource(settings_cls, merged))
-        return tuple(sources)
+        # Highest first: CLI/init, MKB_* env, then TOML layers (no .env: secrets only).
+        return (
+            init_settings,
+            env_settings,
+            _TomlSource(settings_cls, toml_file=_toml_files(cls.toml_path), deep_merge=True),
+        )
 
     def kb(self, name: str) -> KBCfg:
         try:
@@ -186,24 +189,19 @@ def user_config_path() -> Path:
     return base / "mkb" / "mkb.toml"
 
 
+def _toml_files(project_path: Path | None) -> list[Path]:
+    """Lowest to highest: user file, project mkb.toml, sibling mkb.local.toml."""
+    project = project_path or Path("mkb.toml")
+    return [user_config_path(), project, project.with_name("mkb.local.toml")]
+
+
 def _abs(value: str | Path, root: Path) -> Path:
     path = Path(value).expanduser()
     return path if path.is_absolute() else (root / path).resolve()
 
 
-def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
-    out = dict(base)
-    for key, value in overlay.items():
-        if key in out and isinstance(out[key], dict) and isinstance(value, dict):
-            out[key] = _deep_merge(out[key], value)
-        else:
-            out[key] = value
-    return out
-
-
 def _resolve_paths(data: dict[str, Any], root: Path) -> dict[str, Any]:
     """Resolve relative path fields against the directory of the file that set them."""
-    data = _deep_merge({}, data)
     project = data.get("project")
     if isinstance(project, dict):
         for key in ("kbs_dir", "state_dir", "tmp_dir", "model_cache_dir"):
@@ -221,35 +219,16 @@ def _resolve_paths(data: dict[str, Any], root: Path) -> dict[str, Any]:
     return data
 
 
-def _merged_toml(project_path: Path | None) -> dict[str, Any]:
-    """Lowest to highest: user file, project mkb.toml, sibling mkb.local.toml."""
-    if project_path is None:
-        project_path = Path("mkb.toml")
-        local_path = Path("mkb.local.toml")
-    else:
-        local_path = project_path.with_name("mkb.local.toml")
-    merged: dict[str, Any] = {}
-    for path in (user_config_path(), project_path, local_path):
-        if path.is_file():
-            with path.open("rb") as fh:
-                merged = _deep_merge(merged, _resolve_paths(tomllib.load(fh), path.parent))
-    return merged
+class _TomlSource(TomlConfigSettingsSource):
+    """TomlConfigSettingsSource, with path fields resolved against the file that set them.
 
+    Built-in loading has no hook for per-file roots, so this subclass is the one custom piece.
+    Nested tables deep-merge (`deep_merge=True`); lists and scalars at the same key replace.
+    """
 
-class _DictSource(PydanticBaseSettingsSource):
-    """One already-merged TOML dict, used as a pydantic-settings source."""
-
-    def __init__(self, settings_cls: type[BaseSettings], data: dict[str, Any]) -> None:
-        super().__init__(settings_cls)
-        self._data = data
-
-    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
-        if field_name in self._data:
-            return self._data[field_name], field_name, False
-        return None, field_name, False
-
-    def __call__(self) -> dict[str, Any]:
-        return dict(self._data)
+    def _read_file(self, file_path: Path | Traversable) -> dict[str, Any]:
+        root = file_path.parent if isinstance(file_path, Path) else Path.cwd()
+        return _resolve_paths(super()._read_file(file_path), root)
 
 
 def _expand(settings: Settings) -> Settings:
