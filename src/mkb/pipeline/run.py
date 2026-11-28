@@ -7,9 +7,10 @@ import asyncio
 import contextlib
 import logging
 import random
+import signal
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
@@ -78,7 +79,7 @@ from mkb.kb.write import KbWriter
 from mkb.llm.localserver import LocalServer
 from mkb.pipeline.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
 from mkb.pipeline.tags import retag, source_tags
-from mkb.runtime.lanes import Lanes
+from mkb.runtime.lanes import Flow, Lanes, Stage
 from mkb.runtime.pacing import Breaker, Pacer
 from mkb.state.store import StateStore
 
@@ -194,8 +195,28 @@ class Tally:
     budget_exceeded: bool = False
     interrupted: bool = False
     outcomes: Counter[str] = field(default_factory=Counter[str])
-    media_peak: int = 0
-    media_now: int = 0
+
+
+@dataclass(eq=False)
+class Job:
+    """One video in the streaming pipeline. Each stage fills its fields; `outcome` ends the walk."""
+
+    item: ItemState
+    prior: VideoRecord | None = None
+    reuse: VideoRecord | None = None  # transcript to reuse (fingerprint matches)
+    rec: VideoRecord | None = None  # built (or adopted) record, waiting for its summary
+    adopted: bool = False
+    ws: Workspace | None = None
+    media: MediaBundle | None = None
+    transcript: Transcript | None = None
+    stt_tool: ToolInfo | None = None
+    sampled: Sampled | None = None
+    outcome: Outcome | None = None
+
+    def close(self) -> None:
+        if self.ws is not None:
+            self.ws.__exit__(None, None, None)
+            self.ws = None
 
 
 # ---------------------------------------------------------------- the run
@@ -225,7 +246,9 @@ class Run:
         self.kb_dir = settings.kb_dir(kb)
         self.media = MediaStore(self.kb_dir)
         self.writer = KbWriter(self.kb_dir, now)
-        self.lanes = lanes or Lanes()
+        self.lanes = lanes or Lanes(settings.lanes)
+        self.flow: Flow[Job] | None = None
+        self._task: asyncio.Task[None] | None = None
         self.pacer = Pacer(settings.ratelimit.download_gap_s)
         self.breaker = Breaker(settings.ratelimit.breaker_threshold)
         self.fps = providers.fingerprints()
@@ -294,46 +317,84 @@ class Run:
         self.changed += written.written
 
     # ------------------------------------------------------------ process
-    async def process(self, limit: int) -> None:
-        tokens = asyncio.Semaphore(self.lanes.cfg.media_tokens)
-
-        async def guarded(item: ItemState) -> None:
-            try:
-                outcome = await self.process_one(item)
-            except ItemError as e:
-                outcome = Failed(e)
-            except (BreakerOpen, BudgetExceeded, ConfigError, PolicyError, ProviderUnavailable):
-                raise  # run-level: stop the whole run
-            except Exception as e:  # anything an adapter let escape: classify, never crash the run
-                log.exception("unexpected error on %s", item.key)
-                outcome = Failed(classify(e))
-            finally:
-                tokens.release()
-            with self.write_lock():
-                self.commit(item, outcome)
-
-        try:
-            async with asyncio.TaskGroup() as tg:
-                for item in self.store.next_batch(self.kb, limit=limit, now=utcnow()):
-                    await tokens.acquire()
-                    self.breaker.check()
-                    if self.tally.budget_exceeded:
-                        raise BudgetExceeded(
-                            f"llm.max_usd_per_run ${self.settings.llm.max_usd_per_run} reached"
-                        )
-                    claimed = self.store.transition(item, Status.PROCESSING)
-                    tg.create_task(guarded(claimed))
-        except* BreakerOpen:
-            self.tally.breaker_tripped = True
-        except* BudgetExceeded:
-            self.tally.budget_exceeded = True
-        finally:
-            with self.write_lock():
-                self.store.recover(self.settings.project.tmp_dir)
-
     def write_lock(self) -> contextlib.AbstractContextManager[None]:
         """Short critical section for bundle and state writes; `mkb fill put` interleaves between them."""
         return self.store.write_lock(self.settings.project.lock_timeout_s)
+
+    def _flow(self) -> Flow[Job]:
+        cfg = self.settings.lanes
+        steps: list[tuple[str, Callable[[Job], Awaitable[bool]], int]] = [
+            ("download", self._stage_download, 1),  # one IO thread; the pacer spaces downloads
+            ("transcribe", self._stage_transcribe, cfg.cpu),
+            ("visual", self._stage_visual, cfg.net),
+            ("summary", self._stage_summary, cfg.net),
+        ]
+        return Flow([Stage(name, self._isolated(fn), n, cfg.buffer) for name, fn, n in steps])
+
+    def _isolated(self, fn: Callable[[Job], Awaitable[bool]]) -> Callable[[Job], Awaitable[bool]]:
+        """A failing item ends with a Failed outcome; only run-level errors stop the flow."""
+
+        async def step(job: Job) -> bool:
+            try:
+                return await fn(job)
+            except ItemError as e:
+                job.outcome = Failed(e)
+            except (BreakerOpen, BudgetExceeded, ConfigError, PolicyError, ProviderUnavailable):
+                raise  # run-level: stop the whole run
+            except Exception as e:  # anything an adapter let escape: classify, never crash the run
+                log.exception("unexpected error on %s", job.item.key)
+                job.outcome = Failed(classify(e))
+            return False
+
+        return step
+
+    async def process(self, limit: int) -> None:
+        """Stream up to `limit` items through download, transcribe, visual, summary. An item moves to
+        its next stage as soon as one is free; each is committed as soon as it finishes."""
+        self.flow = flow = self._flow()
+        self._task = asyncio.current_task()
+        loop = asyncio.get_running_loop()
+        with contextlib.suppress(NotImplementedError, RuntimeError):  # not the main thread
+            loop.add_signal_handler(signal.SIGTERM, self.stop)
+        try:
+            try:
+                async with asyncio.TaskGroup() as tg:
+                    for item in self.store.next_batch(self.kb, limit=limit, now=utcnow()):
+                        await flow.admit()  # backpressure: claim the next item only when it can enter
+                        self.breaker.check()
+                        self._check_budget()
+                        claimed = self.store.transition(item, Status.PROCESSING)
+                        tg.create_task(self._item(Job(claimed)))
+            except* BreakerOpen:
+                self.tally.breaker_tripped = True
+            except* BudgetExceeded:
+                self.tally.budget_exceeded = True
+        except asyncio.CancelledError:
+            if not self.tally.interrupted:
+                raise  # not ours (Ctrl-C): asyncio.run turns it into KeyboardInterrupt
+            if (task := asyncio.current_task()) is not None:
+                task.uncancel()
+        finally:
+            with contextlib.suppress(NotImplementedError, RuntimeError):
+                loop.remove_signal_handler(signal.SIGTERM)
+            with self.write_lock():
+                self.store.recover(self.settings.project.tmp_dir)
+
+    def stop(self) -> None:
+        """SIGTERM: cancel every in-flight item. Committed items stay; the rest go back to pending."""
+        self.tally.interrupted = True
+        if self._task is not None:
+            self._task.cancel()
+
+    async def _item(self, job: Job) -> None:
+        assert self.flow is not None
+        try:
+            await self.flow.walk(job)
+        finally:
+            job.close()
+        if job.outcome is not None:
+            with self.write_lock():
+                self.commit(job.item, job.outcome)
 
     def commit(self, item: ItemState, outcome: Outcome) -> None:
         """Loop thread: the single writer of state."""
@@ -440,48 +501,49 @@ class Run:
             availability=Availability(status="available", checked_at=self.now),
         )
 
-    async def process_one(self, item: ItemState) -> Outcome:
-        prior = self._find_sidecar(item)
+    def _adopt(self, job: Job) -> bool:
+        """Reuse a matching sidecar. Returns True when nothing needs extracting: the job either has an
+        outcome or a record that only needs its summary."""
+        item = job.item
+        job.prior = prior = self._find_sidecar(item)
         reusable = None if self.force else prior
         stages = ("transcribe", "frames") if self.settings.llm.vision == "external" else EXTRACTION_STAGES
         if reusable is not None and all(
             reusable.provenance.fingerprints.get(s) == self.fps[s] for s in stages
         ):
-            if reusable.provenance.fingerprints.get("summary") == self.fps["summary"] and not reusable.gaps():
-                rec = reusable.model_copy(
-                    update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
-                )
-                return Done(rec.roundtrip(), adopted=True)
-            if (
+            rec = reusable.model_copy(
+                update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
+            ).roundtrip()
+            summary_ok = reusable.provenance.fingerprints.get("summary") == self.fps["summary"]
+            frames_kept = (
                 self.settings.llm.vision == "external"
                 and Gap.VISUAL in reusable.gaps()
                 and self.media.find_frames(item.discovered.video_id)
-            ):
-                rec = reusable.model_copy(
-                    update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
-                )
-                return Done(rec.roundtrip(), adopted=True)
+            )
+            if (summary_ok and not reusable.gaps()) or frames_kept:
+                job.outcome = Done(rec, adopted=True)
+                return True
             if Gap.VISUAL not in reusable.gaps() and Gap.TRANSCRIPT not in reusable.gaps():
                 if not self.settings.llm.summarize:
-                    rec = reusable.model_copy(
-                        update={"attribution": self._attribution(item, reusable.attribution, reusable.meta)}
-                    )
-                    return Done(rec.roundtrip(), adopted=True)
-                return Done(await self._resummarize(item, reusable), adopted=True)
-        reuse = (
-            reusable
-            if reusable is not None
+                    job.outcome = Done(rec, adopted=True)
+                else:
+                    job.rec, job.adopted = rec, True
+                return True
+        if (
+            reusable is not None
             and reusable.provenance.fingerprints.get("transcribe") == self.fps["transcribe"]
             and Gap.TRANSCRIPT not in reusable.gaps()
-            else None
-        )
-        with Workspace.create(self.settings.project.tmp_dir, self.run_id, item.key) as ws:
-            self.tally.media_now += 1
-            self.tally.media_peak = max(self.tally.media_peak, self.tally.media_now)
-            try:
-                return Done(await self._extract(item, ws, prior, reuse), adopted=False)
-            finally:
-                self.tally.media_now -= 1
+        ):
+            job.reuse = reusable
+        return False
+
+    async def _stage_download(self, job: Job) -> bool:
+        if self._adopt(job):
+            return job.outcome is None
+        self.breaker.check()  # another item may have tripped it while this one waited
+        job.ws = Workspace.create(self.settings.project.tmp_dir, self.run_id, job.item.key).__enter__()
+        job.media = await self._download(job.item, job.ws)
+        return True
 
     async def _download(self, item: ItemState, ws: Workspace) -> MediaBundle:
         prior = self._find_sidecar(item)
@@ -604,12 +666,11 @@ class Run:
         self._spend(usage)
         return obs, ToolInfo(name=llm.endpoint, version=llm.version(), data_policy=llm.data_policy)
 
+    def _summarizes(self, rec: VideoRecord) -> bool:
+        return self.settings.llm.summarize and Gap.VISUAL not in rec.gaps() and bool(timeline_of(rec).events)
+
     async def _summary(self, rec: VideoRecord) -> tuple[VideoSummary | None, ToolInfo | None]:
-        if not self.settings.llm.summarize or Gap.VISUAL in rec.gaps():
-            return None, None
         tl = timeline_of(rec)
-        if not tl.events:
-            return None, None
         self._check_budget()
         llm = self.p.llm("summary")
         cfg = self.settings.kb(self.kb)
@@ -648,24 +709,27 @@ class Run:
         )
         return rec.model_copy(update={"summary": summary, "provenance": prov}).roundtrip()
 
-    async def _resummarize(self, item: ItemState, prior: VideoRecord) -> VideoRecord:
-        rec = prior.model_copy(update={"attribution": self._attribution(item, prior.attribution, prior.meta)})
-        summary, tool = await self._summary(rec)
-        return self._with_summary(rec, summary, tool)
-
-    async def _extract(
-        self, item: ItemState, ws: Workspace, prior: VideoRecord | None, reuse: VideoRecord | None
-    ) -> VideoRecord:
-        media = await self._download(item, ws)
+    async def _stage_transcribe(self, job: Job) -> bool:
+        if job.rec is not None:
+            return True
+        assert job.media is not None and job.ws is not None
+        media, ws = job.media, job.ws
         audio = await self.lanes.run(Lane.CPU, extract_audio, media, ws)
         gate = await self.lanes.run(Lane.CPU, self.vad().gate, audio)
         frames_task = asyncio.create_task(self.lanes.run(Lane.CPU, frames_mod.sample_frames, media, ws))
         try:
-            transcript, stt_tool = await self._transcribe(media, audio, gate, reuse)
-            sampled = await frames_task
+            job.transcript, job.stt_tool = await self._transcribe(media, audio, gate, job.reuse)
+            job.sampled = await frames_task
         finally:
             if not frames_task.done():
                 frames_task.cancel()
+        return True
+
+    async def _stage_visual(self, job: Job) -> bool:
+        if job.rec is not None:
+            return True
+        assert job.media is not None and job.sampled is not None and job.transcript is not None
+        item, media, sampled = job.item, job.media, job.sampled
         if self.settings.llm.vision == "external" and sampled.frames:
             c = media.info.creator
             handle, uid = (c.handle, c.platform_user_id) if c else (None, None)
@@ -682,6 +746,7 @@ class Run:
             obs, obs_tool = None, None
         else:
             obs, obs_tool = await self._observe(sampled, media)
+        job.close()  # frames are observed or kept; scratch is no longer needed
         gaps: set[Gap] = set()
         if sampled.frames and obs is None:
             gaps.add(Gap.VISUAL)
@@ -690,19 +755,19 @@ class Run:
             "vad": ToolInfo(name="silero-onnx", version=self.vad().version()),
             "frames": ToolInfo(name="scenedetect", version=frames_mod.VERSION),
         }
-        if stt_tool:
-            tools["transcribe"] = stt_tool
+        if job.stt_tool:
+            tools["transcribe"] = job.stt_tool
         if obs_tool:
             tools["observe"] = obs_tool
         fps = {k: v for k, v in self.fps.items() if k != "summary"}
         if Gap.VISUAL in gaps:
             fps.pop("observe")
-        base = prior.attribution if prior is not None else None
-        rec = VideoRecord(
+        base = job.prior.attribution if job.prior is not None else None
+        job.rec = VideoRecord(
             key=item.key,
             attribution=self._attribution(item, base, media.info),
             meta=media.info,
-            transcript=transcript,
+            transcript=job.transcript,
             frames=sampled.frames,
             scenes=sampled.scenes,
             observations=obs,
@@ -714,8 +779,17 @@ class Run:
                 gaps=tuple(sorted(gaps)),
             ),
         ).roundtrip()
-        summary, sum_tool = await self._summary(rec)
-        return self._with_summary(rec, summary, sum_tool)
+        if self._summarizes(job.rec):
+            # checkpoint: a restart resumes this item at its summary (the summary gap re-queues it)
+            with self.write_lock():
+                self._write_record(self._with_summary(job.rec, None, None))
+        return True
+
+    async def _stage_summary(self, job: Job) -> bool:
+        assert job.rec is not None
+        summary, tool = await self._summary(job.rec) if self._summarizes(job.rec) else (None, None)
+        job.outcome = Done(self._with_summary(job.rec, summary, tool), adopted=job.adopted)
+        return False
 
     # ------------------------------------------------------------ finalize
     def snapshot(self) -> KbSnapshot:

@@ -1,28 +1,153 @@
-"""The write lock: fill puts (records, wiki, creator enrichment) wait for a run's short writes and never
-clobber each other."""
+"""The streaming in-tool pipeline and the write lock: stage overlap, backpressure, cancellation, error
+isolation, resume at the next stage, and puts that interleave with a run."""
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
+import signal
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from mkb.core.config import Settings, load_secrets
-from mkb.core.errors import LockTimeout
+from mkb.core.config import LanesCfg, Settings, load_secrets
+from mkb.core.errors import LockTimeout, Unavailable
 from mkb.core.models import VideoRecord
 from mkb.core.status import Status
-from mkb.core.types import Gap
+from mkb.core.types import Gap, utcnow
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.render import timeline_of
 from mkb.kb.validate import validate_bundle
 from mkb.pipeline.fill import creator_enrichment, pending, put, put_enrichment
-from mkb.pipeline.run import run_kb
+from mkb.pipeline.run import Providers, Run, run_kb
+from mkb.runtime.lanes import Lanes
 from mkb.state.store import StateStore
-from mkb.testing.fakes import FAKES, FakeLlm
-from tests.test_e2e import OPTS, _settings
+from mkb.testing.fakes import FAKE, FAKES, FakeLlm
+from tests.test_e2e import OPTS, _remote, _run, _settings
+
+
+def _with(s: Settings, **lanes: int) -> Settings:
+    return s.model_copy(update={"lanes": LanesCfg(**lanes)})
+
+
+def _process(
+    s: Settings, n: int, stop_when: Callable[[Run], bool] | None = None
+) -> tuple[Run, dict[str, int]]:
+    """Collect and process the remote KB. When `stop_when(run)` turns true, send this process SIGTERM."""
+    store = StateStore(s.project.state_dir / "mkb.db")
+    run = Run("remote", s, Providers(s, load_secrets(), FAKES), store, "test-run", utcnow(), Lanes(s.lanes))
+    run.collect()
+
+    async def main() -> None:
+        task = asyncio.create_task(run.process(limit=n))
+        while stop_when is not None and not task.done():
+            if stop_when(run):
+                os.kill(os.getpid(), signal.SIGTERM)
+                break
+            await asyncio.sleep(0.01)
+        await task
+
+    try:
+        asyncio.run(main())
+    finally:
+        run.lanes.shutdown(wait=True)
+        store.recover(s.project.tmp_dir)
+    counts = store.counts("remote")
+    store.close()
+    return run, counts
+
+
+def _fetch_and_summary_order() -> list[str]:
+    return [
+        c.split(":")[0] if c.startswith("fetch:") else c
+        for c in FAKE.calls
+        if c.startswith(("fetch:", "llm:summary"))
+    ]
+
+
+def test_an_item_reaches_summary_while_others_still_download(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(6, clips)
+    FAKE.latency_s = 0.4  # downloads are the slow stage
+    _, counts = _process(_settings(), 6)
+    order = _fetch_and_summary_order()
+    assert order.count("fetch") == 6 and order.count("llm:summary") == 6
+    first_summary = order.index("llm:summary")
+    assert "fetch" in order[first_summary:]  # no barrier: summaries start before the last download
+    assert counts == {"done": 6}
+
+
+def test_backpressure_bounds_items_in_flight(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(8, clips)
+    FAKE.llm_latency_s = {"summary": 0.2}  # summary is the bottleneck; downloads must not run ahead
+    s = _with(_settings(), cpu=1, net=1, buffer=0)
+    run, counts = _process(s, 8)
+    assert run.flow is not None
+    bound = run.flow.bound
+    assert bound == 4
+    fetches = 0
+    started = 0
+    for c in _fetch_and_summary_order():
+        if c == "fetch":
+            fetches += 1
+            assert started >= fetches - bound, (fetches, started)
+        else:
+            started += 1
+    assert all(st.peak <= st.workers + st.buffer for st in run.flow.stages)
+    assert counts == {"done": 8}
+
+
+def test_one_failing_item_does_not_stop_the_others(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(5, clips)
+    a, b = FAKE.discovered[1].video_id, FAKE.discovered[3].video_id
+    FAKE.fail = {a: Unavailable("Video not available"), b: RuntimeError("adapter bug")}
+    _, counts = _process(_settings(), 5)
+    assert counts["done"] == 3 and counts["gone"] == 1 and sum(counts.values()) == 5
+
+
+def test_sigterm_drains_cleanly_and_a_rerun_finishes(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(6, clips)
+    FAKE.latency_s = 0.2
+    kb = project / "kbs" / "remote"
+
+    def first_done(run: Run) -> bool:
+        return run.tally.outcomes["done"] >= 1
+
+    run, counts = _process(_settings(), 6, stop_when=first_done)
+    assert run.tally.interrupted
+    assert "processing" not in counts and counts.get("done", 0) >= 1 and counts.get("pending", 0) >= 1
+    assert not any((project / "tmp" / "mkb").rglob("*"))  # scratch is gone
+    for side in kb.glob("notes/*/*.json"):  # every file that exists is whole
+        VideoRecord.model_validate_json(side.read_text())
+    report = _run("remote")
+    assert report.counts == {"done": 6}
+    assert validate_bundle(kb) == []
+
+
+def test_restart_resumes_an_item_at_its_summary(project: Path, clips: Path) -> None:
+    FAKE.discovered = _remote(2, clips)
+    FAKE.llm_latency_s = {"summary": 1.0}
+    kb = project / "kbs" / "remote"
+
+    def both_checkpointed(run: Run) -> bool:
+        return len(list(kb.glob("notes/*/*.json"))) == 2
+
+    run, counts = _process(_settings(), 2, stop_when=both_checkpointed)
+    assert run.tally.interrupted and counts == {"pending": 2}
+    assert all(Gap.SUMMARY in r.gaps() and r.summary is None for r in read_records(kb))
+    FAKE.calls.clear()
+    FAKE.llm_latency_s = {}
+    report = _run("remote")
+    assert report.counts == {"done": 2}
+    assert not [c for c in FAKE.calls if c.startswith(("fetch:", "transcribe:", "llm:observe"))]
+    assert FAKE.calls.count("llm:summary") == 2
+    assert all(r.summary is not None and not r.gaps() for r in read_records(kb))
+
+
+# ---------------------------------------------------------------- the write lock
 
 
 def _summary_off() -> Settings:

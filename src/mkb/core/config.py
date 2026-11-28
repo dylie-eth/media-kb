@@ -65,6 +65,14 @@ class RateLimitCfg(Section):
         return self
 
 
+class LanesCfg(Section):
+    """Workers per pipeline stage and the queue between stages. Downloads are always one at a time."""
+
+    cpu: int = Field(default=2, ge=1)  # extract workers (audio, VAD, frames, STT)
+    net: int = Field(default=4, ge=1)  # observe and summary workers (model calls)
+    buffer: int = Field(default=1, ge=0)  # items queued before each stage; bounds disk and work
+
+
 class LlmCfg(Section):
     vision: VisionTarget = "local"  # frames never leave the Mac by default; "external" = runner fill
     summary: LlmTarget = "openrouter"  # Haiku 5.5 via OpenRouter ZDR; "local" is the offline switch
@@ -133,6 +141,7 @@ class Settings(BaseSettings):
     privacy: PrivacyCfg = PrivacyCfg()
     network: NetworkCfg = NetworkCfg()
     ratelimit: RateLimitCfg = Field(default_factory=RateLimitCfg)
+    lanes: LanesCfg = LanesCfg()
     llm: LlmCfg = Field(default_factory=LlmCfg)
     stt: SttCfg = Field(default_factory=SttCfg)
     kbs: dict[KbName, KBCfg] = {}

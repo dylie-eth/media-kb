@@ -3,7 +3,6 @@ fake STT and LLM (MLX cannot run on Linux). Plus run-loop behavior: resume, gaps
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 import pytest
@@ -16,8 +15,7 @@ from mkb.core.status import Status
 from mkb.core.types import Gap, utcnow
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.validate import validate_bundle
-from mkb.pipeline.run import Providers, Run, RunOptions, rebuild_state, requeue, run_kb
-from mkb.runtime.lanes import LaneCfg, Lanes
+from mkb.pipeline.run import Providers, RunOptions, rebuild_state, requeue, run_kb
 from mkb.state.store import StateStore
 from mkb.testing.fakes import FAKE, FAKES
 
@@ -402,18 +400,3 @@ def test_error_classes_route_items(project: Path, clips: Path) -> None:
     requeue("remote", _settings(), statuses=[Status.RETRY])
     report = _run("remote")
     assert report.counts == {"gone": 1, "dead": 1, "done": 1}
-
-
-def test_media_tokens_bound_videos_in_flight(project: Path, clips: Path) -> None:
-    FAKE.discovered = _remote(6, clips)
-    FAKE.latency_s = 0.05
-    s, sec = _settings(), load_secrets()
-    store = StateStore(project / "state" / "mkb.db")
-    lanes = Lanes(LaneCfg(media_tokens=2))
-    run = Run("remote", s, Providers(s, sec, FAKES), store, "test-run", utcnow(), lanes)
-    run.collect()
-    asyncio.run(run.process(limit=6))
-    lanes.shutdown(wait=True)
-    assert 1 <= run.tally.media_peak <= 2
-    assert store.counts("remote") == {"done": 6}
-    store.close()

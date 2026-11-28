@@ -182,6 +182,32 @@
       "title": "KBCfg",
       "type": "object"
     },
+    "LanesCfg": {
+      "additionalProperties": false,
+      "description": "Workers per pipeline stage and the queue between stages. Downloads are always one at a time.",
+      "properties": {
+        "buffer": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer",
+          "type": "integer"
+        },
+        "cpu": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Cpu",
+          "type": "integer"
+        },
+        "net": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Net",
+          "type": "integer"
+        }
+      },
+      "title": "LanesCfg",
+      "type": "object"
+    },
     "LlmCfg": {
       "additionalProperties": false,
       "properties": {
@@ -714,6 +740,14 @@
       },
       "title": "Kbs",
       "type": "object"
+    },
+    "lanes": {
+      "$ref": "#/$defs/LanesCfg",
+      "default": {
+        "buffer": 1,
+        "cpu": 2,
+        "net": 4
+      }
     },
     "llm": {
       "$ref": "#/$defs/LlmCfg"

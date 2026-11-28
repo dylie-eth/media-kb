@@ -14,7 +14,6 @@ from typing import Any, ClassVar
 from pydantic import BaseModel
 
 from mkb.core.config import Secrets, Settings
-from mkb.core.errors import ItemError
 from mkb.core.fsutil import Workspace
 from mkb.core.models import (
     Completion,
@@ -40,11 +39,10 @@ class FakeConfig:
 
     topics: tuple[str, ...] = ("creatine", "strength training")
     summary_tags: tuple[str, ...] = ()
-    fail: dict[str, ItemError] = field(
-        default_factory=dict[str, ItemError]
-    )  # video_id -> error from download
+    fail: dict[str, Exception] = field(default_factory=dict[str, Exception])  # video_id -> download error
     llm_fail: set[str] = field(default_factory=set[str])  # purposes that raise ValidationFailed
-    latency_s: float = 0.0
+    latency_s: float = 0.0  # per download
+    llm_latency_s: dict[str, float] = field(default_factory=dict[str, float])  # purpose -> seconds
     calls: list[str] = field(default_factory=list[str])
     discovered: list[Discovered] = field(default_factory=list[Discovered])
     cost_per_call: float = 0.0
@@ -58,6 +56,7 @@ class FakeConfig:
             "fail",
             "llm_fail",
             "latency_s",
+            "llm_latency_s",
             "calls",
             "discovered",
             "cost_per_call",
@@ -161,6 +160,8 @@ class FakeLlm:
         from mkb.core.errors import ValidationFailed
 
         FAKE.log(f"llm:{req.purpose}")
+        if delay := FAKE.llm_latency_s.get(req.purpose):
+            time.sleep(delay)
         if req.purpose in FAKE.llm_fail:
             raise ValidationFailed(f"fake {req.purpose} failure")
         raw = json.dumps(getattr(self, f"_{req.purpose}")(req, context or {}))
