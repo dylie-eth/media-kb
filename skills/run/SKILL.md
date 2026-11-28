@@ -92,8 +92,6 @@ On a large KB (hundreds of videos):
 - Serialize every `mkb fill put` with one flock (for example `tmp/<kb>-put.lock`).
 - When `ratelimit.max_downloads_per_run` stops a run, exactly one worker restarts `mkb run`. The others wait, then loop.
 
-If the host may suspend when a turn goes idle, stay in a long foreground wait (a blocking flock or a long-running `mkb` command). Do not background a sleep and end the turn.
-
 Validate each put against the payload schema (and verbatim quotes for summaries) before you release the flock. After the batch, run `mkb fill pending` again and confirm it is 0: concurrent puts can clobber each other.
 
 ## Visual fill
