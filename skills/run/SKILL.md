@@ -92,19 +92,24 @@ Details: `skills/fill/SKILL.md`. Photo posts use each image as a frame (`t` is t
 
 Do this once per creator in the batch, then reuse it. Skip a creator who already has a filled `<!-- mkb:enrichment -->` region on `wiki/creators/<slug>.md`.
 
-1. Dedup handles in the current visual/summary batch.
-2. Open the profile URL from the fill payload (`https://www.tiktok.com/@<handle>`). Use web fetch or the browser. If the page shows a link-in-bio (Beacons, Linktree, Stan, etc.), open that too. Stay on public pages; skip login walls, DMs, and gated files.
-3. Capture only what is actually there: spreadsheets (Google Sheets, Notion finds lists), discount codes, seller lists, store links. For each: the URL and a one-line note on what it is. Never invent a sheet, a code, or a count.
-4. Record the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
+Fetch with `curl_cffi` (`impersonate="chrome131"`). It is already in the repo venv through `yt-dlp[default,curl-cffi]`. Sidecar metadata and oEmbed do not include bio fields, so do not rely on them.
+
+1. Dedup handles in the current visual or summary batch.
+2. GET `https://www.tiktok.com/@<handle>`. Parse the script `__UNIVERSAL_DATA_FOR_REHYDRATION__`, then `__DEFAULT_SCOPE__["webapp.user-detail"].userInfo.user`. Read `.signature` for the bio and `.bioLink.link` for the bio link.
+3. If the bio link is a Beacons page, read JSON-LD and HTML hrefs for sheets, codes, and Discord. If a Linktree URL redirects to `linktr.ee/.../status/blocked`, skip it. The account was removed. Stay on public pages. Skip login walls, DMs, and gated files.
+4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, record the URL and a one-line note. Never invent a sheet, a code, or a count.
+5. Record the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
 
 ```html
 <!-- mkb:enrichment -->
-- Beacons: <url> — Google Sheet of finds
-- Store: <url> — official shop
+- Beacons: <url>. Google Sheet of finds
+- Store: <url>. Official shop
 <!-- /mkb:enrichment -->
 ```
 
-If the profile or bio link has nothing useful, write a short "no public links found" region so you do not repeat the work. Light read only; do not scrape the whole site or follow every ad.
+If the profile or bio link has nothing useful, write a short "no public links found" region so you do not repeat the work. Light read only. Do not scrape the whole site or follow every ad.
+
+On a captcha or block, record it and move on. Do not use a proxy, a VPN, or account cookies. If `curl_cffi` itself stops working, Browser Use in a throwaway headed Chrome is a last resort, not the box's default Chrome.
 
 ## Summary fill
 
