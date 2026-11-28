@@ -372,11 +372,11 @@ def test_doctor_stt_is_no_when_the_backend_is_not_importable(monkeypatch: pytest
     rows = {r.name: r for r in available(s, Secrets())}
     assert rows["faster_whisper"].ok is False
     assert rows["stt"].ok is False
-    assert "uv sync --extra linux" in rows["stt"].detail and "no-sync" in rows["stt"].detail
+    assert 'uv tool install -e ".[linux]"' in rows["stt"].detail
     s = s.model_copy(update={"llm": s.llm.model_copy(update={"vision": "local"})})
     rows = {r.name: r for r in available(s, Secrets())}
     assert rows["vision"].ok is False
-    assert "uv sync --extra mac" in rows["vision"].detail
+    assert 'uv tool install -e ".[mac]"' in rows["vision"].detail
 
 
 def test_doctor_stt_is_yes_when_the_backend_imports(monkeypatch: pytest.MonkeyPatch) -> None:

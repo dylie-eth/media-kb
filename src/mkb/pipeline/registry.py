@@ -107,10 +107,7 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
     stt_ok = imported[stt_mod]
     stt_detail = f"{backend} (stt.backend={settings.stt.backend}, model={settings.stt.model})"
     if not stt_ok:
-        stt_detail += (
-            f" — not importable; uv sync --extra {stt_extra}, then uv run --no-sync "
-            "(plain uv run drops extras)"
-        )
+        stt_detail += f' — not importable; uv tool install -e ".[{stt_extra}]"'
     out.append(ProviderStatus("stt", stt_ok, stt_detail))
     out.append(
         ProviderStatus(
@@ -127,7 +124,7 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
     if vis == "external":
         vis_detail += " — notes keep a visual gap; see mkb fill pending --stage visual"
     elif vis == "local" and not vis_ok:
-        vis_detail += " — not importable; uv sync --extra mac, then uv run --no-sync"
+        vis_detail += ' — not importable; uv tool install -e ".[mac]"'
     out.append(ProviderStatus("vision", vis_ok, vis_detail))
     wiki = settings.llm.wiki
     out.append(

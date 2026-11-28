@@ -43,6 +43,8 @@ uv tool install "mkb[mac] @ git+https://github.com/dylie-eth/media-kb@main"
 uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"
 ```
 
+From a checkout, `uv tool install -e ".[linux]"` (or `".[mac]"`). Do not run `mkb` with `uv run`.
+
 You also need `ffmpeg`, Node 22+ (`npm i -g @tobilu/qmd`), and `uv tool install gallery-dl`. Then, in a data directory:
 
 ```bash
@@ -168,16 +170,14 @@ Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`) with
 ## Development
 
 ```bash
-# Linux needs the linux extra (faster-whisper). A plain `uv run` re-syncs without
-# extras and uninstalls it, so sync once, then run with --no-sync:
-uv sync --group dev --extra linux    # on a Mac: --extra mac
-uv run --no-sync pre-commit install
-uv run --no-sync pre-commit run --all-files && uv run --no-sync pyright && uv run --no-sync pytest
-uv run --no-sync pytest -m mac       # on the Mac: real MLX models
+uv tool install -e ".[linux]"   # or ".[mac]"; this is how you run mkb from a checkout
+uv sync --group dev             # pytest, ruff, pyright, pre-commit
+uv run pre-commit install
+uv run pre-commit run --all-files && uv run pyright && uv run pytest
+uv run pytest -m mac            # on the Mac: real MLX models
 ```
 
-`mkb doctor` import-checks the STT backend. If `stt` is no after a `uv run`, re-sync the extra and use `--no-sync` (or `uv run --extra linux …`). A `uv tool install` with `[linux]` or `[mac]` is not affected.
-
+`mkb doctor` import-checks the STT backend. If `stt` is no, reinstall the tool with the matching extra. Do not run `mkb` with `uv run`; a plain `uv run` drops extras.
 Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.
 
 ## Docs

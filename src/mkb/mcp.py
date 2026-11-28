@@ -17,7 +17,7 @@ def serve(config: Path) -> None:
     try:
         from fastmcp import FastMCP  # pyright: ignore[reportMissingImports]
     except ImportError:
-        raise ProviderUnavailable("MCP needs the extra: uv sync --extra mcp") from None
+        raise ProviderUnavailable('MCP needs the extra: uv tool install -e ".[mcp]"') from None
     settings, secrets = load_settings(config), load_secrets()
     index = Providers(settings, secrets).search()
     server: Any = FastMCP("mkb")

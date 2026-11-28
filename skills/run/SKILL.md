@@ -50,7 +50,7 @@ Install as in the README, then from the data directory:
 mkb doctor
 ```
 
-From a git checkout on Linux, use `uv sync --extra linux` (and `--group dev` when developing), then `uv run --no-sync mkb …`. A plain `uv run mkb` re-syncs without the extra and uninstalls faster-whisper. `uv tool install "mkb[linux] @ …"` is not affected. On a Mac, use the `mac` extra the same way. `mkb doctor` must show `stt yes` with the backend actually importable.
+From a git checkout, install with `uv tool install -e ".[linux]"` (or `".[mac]"`). Do not run `mkb` with `uv run`; a plain `uv run` drops extras. `mkb doctor` must show `stt yes` with the backend actually importable.
 
 Example machine overlay (user file or `./mkb.local.toml`):
 

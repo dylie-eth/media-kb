@@ -39,7 +39,7 @@ Use the pstack skills (declared in `.claude/settings.json` and `.cursor/settings
 
 ## Commands
 
-- Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
+- Setup: `uv tool install -e ".[mac]"` (or `".[linux]"` on this VM) · `uv sync --group dev` · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
 - Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `render` · `fill pending` / `fill put` (`--stage visual|summary|wiki`)
 - Before committing: `uv run pre-commit run --all-files && uv run pyright && uv run pytest`
 

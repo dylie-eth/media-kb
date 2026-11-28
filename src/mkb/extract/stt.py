@@ -90,7 +90,9 @@ class MlxAudioTranscriber:
             self._ver = importlib.metadata.version("mlx-audio")
             from mlx_audio.stt.utils import load_model  # pyright: ignore[reportMissingImports]
         except (ImportError, importlib.metadata.PackageNotFoundError) as e:
-            raise ProviderUnavailable("speech-to-text needs the mac extra: uv sync --extra mac") from e
+            raise ProviderUnavailable(
+                'speech-to-text needs the mac extra: uv tool install -e ".[mac]"'
+            ) from e
         self._load: Any = load_model
         self._models: dict[str, Any] = {}
 
@@ -156,7 +158,9 @@ class FasterWhisperTranscriber:
 
             self._ver = importlib.metadata.version("faster-whisper")
         except (ImportError, importlib.metadata.PackageNotFoundError) as e:
-            raise ProviderUnavailable("speech-to-text needs the linux extra: uv sync --extra linux") from e
+            raise ProviderUnavailable(
+                'speech-to-text needs the linux extra: uv tool install -e ".[linux]"'
+            ) from e
         self._WhisperModel = WhisperModel
         self._name = settings.stt.model
         self._cache = settings.project.model_cache_dir

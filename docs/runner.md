@@ -6,7 +6,7 @@ Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Visio
 
 ## Setup
 
-Install with `uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"`. From a checkout, use `uv sync --extra linux` and `uv run --no-sync mkb …` (a plain `uv run` drops the extra). Then from the data directory:
+Install with `uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"`. From a checkout, `uv tool install -e ".[linux]"`. Then from the data directory:
 
 ```bash
 npm i -g @tobilu/qmd          # Node >= 22
