@@ -1,6 +1,8 @@
 # Running `mkb` on a Linux CPU VM
 
-This box is Linux, shared, and typically CPU-only. Mac remains the default for MLX STT and local vision. Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Vision is `external`: the pipeline keeps scene frames (or every slideshow image) and the runner's subagents caption them. Summaries are filled the same way after visuals.
+This box is Linux, shared, and typically CPU-only. Mac remains the default for MLX STT and local vision.
+
+Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Vision is `external`: the pipeline keeps scene frames (or every slideshow image) and the runner's subagents caption them. Summaries are filled the same way after visuals.
 
 ## Setup
 
@@ -42,7 +44,9 @@ mkb run my-kb --limit 10
 mkb search "creatine dose" --kb my-kb
 ```
 
-Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, photo posts as `<id>/` folders (images + optional audio). After a run with `vision = "external"` and `summarize = false`, notes keep visual and summary gaps and stay `done`. Photo-post images stay under `media/<handle>/<id>/`; extracted video frames live in `media/<handle>/<id>/frames/` until visual fill, then are deleted. The video file itself is kept.
+Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, photo posts as `<id>/` folders (images + optional audio).
+
+After a run with `vision = "external"` and `summarize = false`, notes keep visual and summary gaps and stay `done`. Photo-post images stay under `media/<handle>/<id>/`. Extracted video frames live in `media/<handle>/<id>/frames/` until visual fill, then are deleted. The video file itself is kept.
 
 ## Fill loop (runner subagents)
 

@@ -91,9 +91,11 @@ Do this once per creator in the batch, then reuse it. Skip a creator who already
 
 Fetch with `curl_cffi` (`impersonate="chrome131"`). It is already in the repo venv through `yt-dlp[default,curl-cffi]`. Sidecar metadata and oEmbed do not include bio fields, so do not rely on them.
 
+Steps:
+
 1. Dedup handles in the current visual or summary batch.
 2. GET `https://www.tiktok.com/@<handle>`. Parse the script `__UNIVERSAL_DATA_FOR_REHYDRATION__`, then `__DEFAULT_SCOPE__["webapp.user-detail"].userInfo.user`. Read `.signature` for the bio and `.bioLink.link` for the bio link.
-3. If the bio link is a Beacons page, read JSON-LD and HTML hrefs for sheets, codes, and Discord. If a Linktree URL redirects to `linktr.ee/.../status/blocked`, skip it. The account was removed. Stay on public pages. Skip login walls, DMs, and gated files.
+3. If the bio link is a Beacons page, read JSON-LD and HTML hrefs for sheets, codes, and Discord. If a Linktree URL redirects to `linktr.ee/.../status/blocked`, skip it: the account was removed. Stay on public pages. Skip login walls, DMs, and gated files.
 4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, record the URL and a one-line note. Never invent a sheet, a code, or a count.
 5. Record the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
 
@@ -117,7 +119,9 @@ mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-The payload includes the caption/description, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`). Fold relevant creator resources into the summary (for example: "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
+The payload includes the caption, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`).
+
+Fold relevant creator resources into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 
 ## Wiki fill
 

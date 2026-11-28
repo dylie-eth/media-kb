@@ -6,9 +6,14 @@ Each KB is an OKF v0.3 bundle at `<kbs_dir>/<kb>/`. `src/mkb/core/paths.py` name
 
 The default `project.kbs_dir` is `kbs` in this repo, so a bundle is `kbs/<kb>/`. This repo gitignores `kbs/**/media/` and media suffixes. Notes, wiki pages, and `manifest.jsonl` may be committed here.
 
-To keep KB data in a separate private repo, set `project.kbs_dir` in the user file, `./mkb.toml`, or `./mkb.local.toml`. Relative paths resolve against the directory of the file that set them; `~` is expanded. See the README Config section.
+To keep KB data in a separate private repo, set `project.kbs_dir` in the user file, `./mkb.toml`, or `./mkb.local.toml`. Relative paths resolve against the directory of the file that set them. `~` is expanded. See the README Config section.
 
-The run queue stays at `state/mkb.db` in this repo (`project.state_dir`). Temporary work stays under `tmp/`. The qmd index stays in this repo's `.qmd/`, with one collection per KB that points at the bundle. Downloads stay at `<kbs_dir>/<kb>/media/`.
+Other paths stay with the working directory unless you override them:
+
+- Run queue: `state/mkb.db` (`project.state_dir`)
+- Temporary work: `tmp/`
+- qmd index: `.qmd/`, one collection per KB that points at the bundle
+- Downloads: `<kbs_dir>/<kb>/media/`
 
 In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and manifests, and excludes media, frames, `state/`, and cookies.
 
@@ -49,7 +54,9 @@ Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a late
 
 Notes are filed under `notes/<handle>/<id>.md` so a creator's videos sit together. qmd can still filter by date through `qmd.metadata.posted_ym`. `notes/index.md` groups by creator and shows a count for each.
 
-A handle can change. Creators are keyed by the stable TikTok author id (`platform_user_id` on the sidecar, `creator_id` on the manifest). On a run (or `mkb refresh-stats`), if a collected item has a new handle for that id, `relocate_by_uid` moves `notes/<old>/` to `notes/<new>/`, moves `media/<old>/` with it, moves `wiki/creators/<old>.md` so human text survives, and patches the sidecar handle. Notes are then re-rendered so wiki links stay valid. A second run with the same handle is a no-op.
+A handle can change. Creators are keyed by the stable TikTok author id (`platform_user_id` on the sidecar, `creator_id` on the manifest).
+
+On a run (or `mkb refresh-stats`), if a collected item has a new handle for that id, `relocate_by_uid` moves `notes/<old>/` to `notes/<new>/`, moves `media/<old>/` with it, and moves `wiki/creators/<old>.md` so human text survives. It also patches the sidecar handle. Notes are then re-rendered so wiki links stay valid. A second run with the same handle is a no-op.
 
 ## qmd and validation
 

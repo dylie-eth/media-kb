@@ -1,10 +1,16 @@
 # media-kb (`mkb`)
 
-`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a searchable markdown knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
+`mkb` turns TikTok collections, profiles, liked and saved lists, the official data export, and local files into a searchable markdown knowledgebase.
+
+Each video becomes one note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Every claim cites `@creator, date, m:ss`.
+
+Downloaded videos stay under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again.
 
 Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, the `linux` extra selects faster-whisper (CPU int8). Set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
 
 ## Pipeline
+
+`mkb run <kb>` runs this end to end and resumes after a crash. A rerun with nothing new writes no diff.
 
 ```mermaid
 flowchart LR
@@ -26,9 +32,9 @@ flowchart LR
   man --> qmd
 ```
 
-`mkb run <kb>` runs this end to end and resumes after a crash. A rerun with nothing new writes no diff.
-
 ## Install
+
+You do not need to clone this repo. Install the `mkb` command from GitHub:
 
 ```bash
 # Mac (MLX STT and local vision)
@@ -51,42 +57,28 @@ Run downloads from a home network only. Never from a VPS, a cloud box, or an off
 
 ## Config
 
-Settings load from these layers, lowest priority first:
+Settings load from these layers, lowest priority first. `--config` selects the project file (default `mkb.toml`). Collections are configured in these files, not with CLI flags.
 
-1. Built-in defaults (`src/mkb/core/config.py`)
-2. User file: `$XDG_CONFIG_HOME/mkb/mkb.toml` (or `~/.config/mkb/mkb.toml`)
-3. `mkb.toml` in the current working directory (a data repo root)
-4. `mkb.local.toml` in the current working directory (gitignored machine overrides)
-5. Environment variables `MKB_<SECTION>__<KEY>` (for example `MKB_LLM__SUMMARY=local`)
+```mermaid
+flowchart LR
+  defaults[defaults] --> user[user file] --> project["./mkb.toml"] --> local["./mkb.local.toml"] --> env["MKB_* env"]
+```
 
-A later layer overrides the same key. Nested tables merge: `[kbs.alpha]` in the user file and `[kbs.beta]` in `./mkb.toml` both apply. Copy [mkb.example.toml](mkb.example.toml) to one of those locations, or run `mkb init`. Secrets belong only in `.env`.
+| Layer | Location |
+|---|---|
+| Defaults | Built in (`src/mkb/core/config.py`) |
+| User file | `$XDG_CONFIG_HOME/mkb/mkb.toml` (or `~/.config/mkb/mkb.toml`) |
+| Project | `./mkb.toml` (data repo root) |
+| Machine | `./mkb.local.toml` (gitignored) |
+| Environment | `MKB_<SECTION>__<KEY>`, for example `MKB_LLM__SUMMARY=local` |
 
-Relative paths such as `project.kbs_dir` and `project.state_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the current working directory. `~` is expanded.
+A later layer overrides the same key. Nested tables deep-merge. Lists and scalars at the same key replace, so a higher `[kbs.alpha]` overlays that table's keys (the `sources` list is replaced) and keeps keys only set below.
+
+Copy [mkb.example.toml](mkb.example.toml) to one of those locations, or run `mkb init`. Secrets belong only in `.env`.
+
+Relative paths such as `project.kbs_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the current working directory. `~` is expanded.
 
 ```toml
-[privacy]
-local_only = false
-
-[stt]
-# backend = "auto"        # mlx on macOS, faster-whisper on Linux
-# model   = "small"
-
-[llm]
-vision  = "local"         # "local" | "openrouter" | "external" (runner fill)
-summary = "openrouter"    # Claude Haiku 5.5 (ZDR always on), or "local"
-wiki    = "openrouter"    # "local" | "openrouter" | "external"
-# summarize        = false  # true: summarize during process; else mkb fill put --stage summary
-# openrouter_model = "anthropic/claude-haiku-5.5"
-
-[ratelimit]
-download_gap_s        = [5, 15]
-max_downloads_per_run = 300
-breaker_threshold     = 5
-max_attempts          = 5
-
-[network]
-# cookies_file = "~/.config/mkb/cookies/tiktok.txt"  # required for liked/saved
-
 [kbs.fitness]
 title = "Fitness saves"
 
@@ -99,6 +91,20 @@ title = "Fitness saves"
 Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `local-files`. `liked` and `saved` need cookies from the account that owns those lists. Use a dedicated collector account, never your main TikTok account.
 
 `llm.max_usd_per_run` defaults to 5.0. Set `privacy.local_only = true` to forbid hosted calls.
+
+## TikTok data export
+
+In the TikTok app or site, open Settings and choose Download your data, in JSON form. Add an `export` source and run `mkb run <kb>`:
+
+```toml
+[[kbs.my-kb.sources]]
+id    = "export-favorites"
+kind  = "export"
+path  = "~/Downloads/user_data_tiktok.json"
+lists = ["favorites"]   # or ["liked"], or both
+```
+
+`path` may be the JSON file or a ZIP from TikTok. `mkb collect <kb>` discovers only; `mkb run <kb>` also processes.
 
 ## Commands
 
@@ -123,16 +129,8 @@ Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`) with
 
 - Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
 - Hosted calls go to OpenRouter with `provider.zdr = true`. The model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
-- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `<kbs_dir>/<kb>/media/` and gitignored. pre-commit (gitleaks plus a media/cookie/`.env` filename check, config in `.pre-commit-config.yaml` and `.gitleaks.toml`) blocks them; `mkb validate` allows media only under `media/`.
+- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos stay under `<kbs_dir>/<kb>/media/` and are gitignored. pre-commit (gitleaks and a media, cookie, and `.env` filename check) blocks them. `mkb validate` allows media only under `media/`.
 - Do not use your main TikTok account's cookies.
-
-## Agents and skills
-
-Root [AGENTS.md](AGENTS.md) is the short rulebook (Cursor, Claude Code via [CLAUDE.md](CLAUDE.md), Codex). Folders under `src/mkb/`, `tests/`, `skills/`, `kbs/`, and `docs/` have their own `AGENTS.md` with local rules only.
-
-Skills in `skills/`: `media-kb-ask` answers questions with citations, `media-kb-ingest` collects and resumes a run, and `media-kb-wiki` compiles or tidies the wiki.
-
-pstack is declared for this repo in [`.claude/settings.json`](.claude/settings.json) and [`.cursor/settings.json`](.cursor/settings.json). Do not copy the plugin into the tree.
 
 ## Development
 
@@ -147,4 +145,4 @@ Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering,
 
 ## Docs
 
-[docs/](docs/README.md) has the layout, architecture, and runner pages. [skills/run/SKILL.md](skills/run/SKILL.md) is the collection and fill playbook. [AGENTS.md](AGENTS.md) says how to change the code.
+[docs/](docs/README.md) has the layout, architecture, and runner pages. [skills/run/SKILL.md](skills/run/SKILL.md) is the collection and fill playbook. Contributor rules are in [AGENTS.md](AGENTS.md).

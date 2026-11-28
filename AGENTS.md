@@ -33,6 +33,7 @@ Use the pstack skills (declared in `.claude/settings.json` and `.cursor/settings
 ## Keep the repo tidy
 
 - When a change makes a doc stale (README, `docs/`, any `AGENTS.md`, `skills/`), fix it in the same commit. Check paths, commands, and config keys against the code.
+- Docs are scannable: short sections, no large paragraphs, and a diagram, table, or list when that conveys the information better. Keep them concise.
 - Keep one responsibility per module or package. When a concern outgrows its module, give it a folder. Do not leave re-export shims behind.
 - Keep this file high-level. A folder gets its own short `AGENTS.md` (and a one-line `CLAUDE.md` containing `@AGENTS.md`) only for local conventions. Do not repeat the root rules there.
 
