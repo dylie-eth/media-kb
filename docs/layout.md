@@ -10,7 +10,7 @@ To keep KB data in a separate private repo, set `project.kbs_dir` in the user fi
 
 Other paths stay with the working directory unless you override them:
 
-- Run queue: `state/mkb.db` (`project.state_dir`)
+- Run queue: `state/mkb.db` (`project.state_dir`). `state/mkb.run.lock` allows one run at a time; `state/mkb.lock` serializes each short write (see [architecture.md](architecture.md#locks))
 - Temporary work: `tmp/` (mkb run scratch is `tmp/mkb/`, wiped at the start and end of a run; other files in `tmp/` stay)
 - qmd index: `.qmd/`, one collection per KB that points at the bundle
 - Downloads: `<kbs_dir>/<kb>/media/`
@@ -53,7 +53,7 @@ Note frontmatter `tags` holds the curated tags only (see Tags in the README). Ra
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 
-Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a later run, even if the note is gone. Frames and extracted audio stay under `tmp/mkb/` and are deleted after the note is written, or when a run recovers. Runner files elsewhere in `tmp/` are left alone. pre-commit blocks staged media files.
+Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a later run, even if the note is gone. Frames and extracted audio stay under `tmp/mkb/` and are deleted once the item's visual stage is done, or when a run recovers. Runner files elsewhere in `tmp/` are left alone. pre-commit blocks staged media files.
 
 ## Grouping
 

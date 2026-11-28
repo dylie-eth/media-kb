@@ -12,7 +12,7 @@ Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo)
 
 Add a source to an existing KB when the items belong with that topic and should share wiki pages and search. Create a new KB when the topic is distinct.
 
-Run one KB at a time. `state/mkb.lock` allows only one `mkb run` (and other commands that take that lock, such as `mkb wiki`). Pass the KB name on every command. Fill an item as soon as it is ready, even while the run is still downloading others; see Overlap collect and fill.
+Run one KB at a time. Only one `mkb run` (or `mkb wiki`, `reprocess`) runs at once; a second fails with `RunActive`. Every `mkb fill put` waits for the run's current short write, then goes in, so you can fill while a run is going. Pass the KB name on every command. Fill an item as soon as it is ready, even while the run is still downloading others; see Overlap collect and fill.
 
 ### New collection
 
@@ -62,7 +62,7 @@ wiki      = "external"            # optional; fill overviews yourself
 
 Doctor should show `stt yes` for the configured backend, `vision external`, `summarize off`, and wiki target. An OpenRouter key is needed only for hosted roles that are actually on.
 
-Runner scratch (fill output, a put lock such as `tmp/<kb>-put.lock`) may live in `tmp/`. Keep it out of `tmp/mkb/`: mkb wipes that tree at the start and end of every run.
+Runner scratch (fill output) may live in `tmp/`. Keep it out of `tmp/mkb/`: mkb wipes that tree at the start and end of every run.
 
 ## Collect
 
@@ -83,16 +83,16 @@ If a note still has no Description, the sidecar caption is missing. Re-list meta
 
 ## Overlap collect and fill
 
-Do not wait for the whole run to finish. As soon as an item has frames (and, for summaries, no visual gap), fill visual, then summary, for that item. Collection may still be downloading others.
+Do not wait for the whole run to finish. `mkb run` commits each video as soon as it is through its stages, so it shows up in `mkb fill pending` while others are still downloading. Fill visual, then summary, for that item.
 
 On a large KB (hundreds of videos):
 
 - Shard pending items across N workers with `int(video_id) % N`.
 - Each worker writes to a private output dir under `tmp/` (not under `tmp/mkb/`).
-- Serialize every `mkb fill put` with one flock (for example `tmp/<kb>-put.lock`).
-- When `ratelimit.max_downloads_per_run` stops a run, exactly one worker restarts `mkb run`. The others wait, then loop.
+- Puts need no extra lock: `mkb fill put` holds `state/mkb.lock` and waits for it (up to `project.lock_timeout_s`).
+- When `ratelimit.max_downloads_per_run` ends a run, one worker restarts `mkb run`. A second start fails with `RunActive`; that is fine.
 
-Validate each put against the payload schema (and verbatim quotes for summaries) before you release the flock. After the batch, run `mkb fill pending` again and confirm it is 0: concurrent puts can clobber each other.
+Validate each put against the payload schema (and verbatim quotes for summaries) before you put it. After the batch, run `mkb fill pending` again and confirm it is 0.
 
 ## Visual fill
 
@@ -106,7 +106,7 @@ Details: `skills/fill/SKILL.md`. Photo posts use each image as a frame (`t` is t
 
 ## Creator enrichment
 
-Do this once per creator, into a cache file under `tmp/` (not under `tmp/mkb/`). Skip a creator who is already in the cache or who already has a filled `<!-- mkb:enrichment -->` region. Pull summary `resources` from the cache; do not wait to write the wiki page.
+Do this once per creator, before that creator's summaries. Skip a creator whose summary payload already has `creator_enrichment`. Put the result right away; summary payloads for that creator then include it.
 
 Fetch with `curl_cffi` (`impersonate="chrome131"`). It is already in the repo venv through `yt-dlp[default,curl-cffi]`. Sidecar metadata and oEmbed do not include bio fields, so do not rely on them.
 
@@ -115,30 +115,34 @@ Steps:
 1. Dedup handles in the current visual or summary batch.
 2. GET `https://www.tiktok.com/@<handle>`. Parse the script `__UNIVERSAL_DATA_FOR_REHYDRATION__`, then `__DEFAULT_SCOPE__["webapp.user-detail"].userInfo.user`. Read `.signature` for the bio and `.bioLink.link` for the bio link.
 3. If the bio link is a Beacons page, read JSON-LD and HTML hrefs for sheets, codes, and Discord. If a Linktree URL redirects to `linktr.ee/.../status/blocked`, skip it: the account was removed. Stay on public pages. Skip login walls, DMs, and gated files.
-4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, record the URL and a one-line note in the cache. Never invent a sheet, a code, or a count.
-5. After a run, when `state/mkb.lock` is free, write the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
+4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, write the URL and a one-line note. Never invent a sheet, a code, or a count.
+5. Write the list to a markdown file and put it. This works during a run:
 
-```html
-<!-- mkb:enrichment -->
-- Beacons: <url>. Google Sheet of finds
-- Store: <url>. Official shop
-<!-- /mkb:enrichment -->
+```bash
+mkb fill put --kb <kb> --stage enrichment <creator-slug> <file.md>
 ```
 
-If the profile or bio link has nothing useful, record that in the cache (and in the wiki region after the run) so you do not repeat the work. Light read only. Do not scrape the whole site or follow every ad.
+```markdown
+- Beacons: <url>. Google Sheet of finds
+- Store: <url>. Official shop
+```
+
+mkb writes it to the `<!-- mkb:enrichment -->` region of `wiki/creators/<slug>.md` (creating the page if needed), and `mkb wiki` keeps it. Do not edit `wiki/` by hand. `<creator-slug>` is the notes folder name (`notes/<slug>/`).
+
+If the profile or bio link has nothing useful, put that as one line so you do not repeat the work. Light read only. Do not scrape the whole site or follow every ad.
 
 On a captcha or block, record it and move on. Do not use a proxy, a VPN, or account cookies. If `curl_cffi` itself stops working, Browser Use in a throwaway headed Chrome is a last resort, not the box's default Chrome.
 
 ## Summary fill
 
-After visuals for that item (and after that creator is in the enrichment cache). Do not wait for the rest of the run.
+After visuals for that item (and after that creator's enrichment is put). Do not wait for the rest of the run.
 
 ```bash
 mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-The payload includes the caption, the profile URL, and any cached enrichment text. Follow `system` / `user` / `schema` (`VideoSummary`). Validate the JSON against the schema before put. Quotes must be verbatim speech.
+The payload includes the caption, the profile URL, and the creator's enrichment text (`creator_enrichment`). Follow `system` / `user` / `schema` (`VideoSummary`). Validate the JSON against the schema before put. Quotes must be verbatim speech.
 
 Tags, when the KB has a vocabulary:
 
@@ -147,8 +151,7 @@ Tags, when the KB has a vocabulary:
 - Log a missing tag as `video_id` plus the suggested tag, then grow `[kbs.<kb>.tags]`, run `mkb wiki <kb>`, and re-fill only videos that should get the new tag.
 - After tags are first added to an already-collected KB, run `mkb wiki <kb>` and `mkb index <kb>`. No recollect.
 
-
-Fold relevant creator resources from the enrichment cache into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
+Fold relevant creator resources from `creator_enrichment` into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 
 ## Wiki fill
 
@@ -169,4 +172,4 @@ mkb fill pending --kb <kb> --stage visual --json
 mkb fill pending --kb <kb> --stage summary --json
 ```
 
-Re-check that pending is 0 for visual and summary. Concurrent puts can clobber each other. Report how many items are done, any remaining gaps, logged tag suggestions, and enrichments you recorded. Stop on a block or a missing cookie; do not retry in a loop.
+Re-check that pending is 0 for visual and summary. Report how many items are done, any remaining gaps, logged tag suggestions, and enrichments you recorded. Stop on a block or a missing cookie; do not retry in a loop.

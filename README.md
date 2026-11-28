@@ -78,6 +78,8 @@ A later layer overrides the same key. Nested tables deep-merge. Lists and scalar
 
 Copy [mkb.example.toml](mkb.example.toml) to one of those locations, or run `mkb init`. Secrets belong only in `.env`.
 
+Throughput knobs: `[lanes]` sets workers per stage (`cpu`, `net`) and the queue before each stage (`buffer`). `[ratelimit]` sets download pacing and `max_downloads_per_run`. `project.lock_timeout_s` is how long a write waits for `state/mkb.lock`. See [docs/architecture.md](docs/architecture.md).
+
 Relative paths such as `project.kbs_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the current working directory. `~` is expanded.
 
 ```toml
@@ -145,7 +147,7 @@ lists = ["favorites"]   # or ["liked"], or both
 
 | Command | What it does |
 |---|---|
-| `mkb run <kb>` | collect, process, wiki, and index; resumable |
+| `mkb run <kb>` | collect, process, wiki, and index; resumable. Process streams each video through download, transcribe, visual, and summary |
 | `mkb collect` / `process` | discovery only, or processing only |
 | `mkb status [kb]` | counts, last run, recent errors |
 | `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |
@@ -153,6 +155,7 @@ lists = ["favorites"]   # or ["liked"], or both
 | `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars; both re-resolve tags |
 | `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
 | `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `tags`, `sources`) |
+| `mkb fill pending` / `fill put` | external fill: visuals, summaries, wiki, creator enrichment; safe during a run |
 | `mkb validate` / `stale` / `refresh-stats` / `state rebuild` | checks and maintenance |
 | `mkb doctor` / `config show` / `schema export` / `mcp` | tooling |
 

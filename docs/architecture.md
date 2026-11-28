@@ -4,27 +4,44 @@ This is a summary of the system as built. Module-level rules live in the scoped 
 
 ## Pipeline
 
-`mkb run <kb>` is collect, then process, then wiki, then index. `pipeline/run.py` is the only module that knows that order.
+`mkb run <kb>` is collect, then process, then finalize (renames, retags, manifest, indexes, wiki), then index. `pipeline/run.py` is the only module that knows that order.
+
+Process is a streaming pipeline. Each video moves to its next stage as soon as that stage has a free worker. There is no barrier between stages: one video can be in summary while others are still downloading. Each video is committed (note, sidecar, state) as soon as it finishes.
 
 ```mermaid
 flowchart LR
-  collect[collect] --> process[process]
-  process --> media[download or reuse]
-  media --> vad[speech gate]
-  vad -->|speech| stt[transcript]
-  vad -->|silence| skip[skip STT]
-  media --> frames[scenes and frames]
-  frames --> vis[vision]
-  stt --> tl[timeline]
-  skip --> tl
-  vis --> tl
-  tl --> sum[summary]
-  sum --> note[note and sidecar]
-  note --> wiki[wiki]
-  note --> index[qmd index]
+  queue[(pending items)] -->|admit| dl
+  subgraph flow[process: one Flow, bounded hand-off between stages]
+    dl[download<br/>1 worker, paced] --> tr[transcribe<br/>audio, VAD, frames, STT<br/>lanes.cpu]
+    tr --> vis[visual<br/>observe or keep frames<br/>lanes.net]
+    vis --> sum[summary<br/>lanes.net]
+  end
+  dl -.->|sidecar adopted| sum
+  dl -.->|nothing to do| commit
+  vis -.->|checkpoint| commit
+  sum --> commit[commit: note, sidecar, state<br/>under state/mkb.lock]
+  commit --> fin[finalize: wiki, manifest]
+  fin --> index[qmd index]
 ```
 
-A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored). The `tmp/mkb/` workspace is still removed after the note is written.
+- **Stages and workers.** `download` has one worker: one IO thread, spaced by the pacer, watched by the breaker. `transcribe` has `lanes.cpu` workers. `visual` and `summary` have `lanes.net` workers each. The stage limits sit on top of the executors in `runtime/lanes.py`.
+- **Backpressure.** Each stage admits at most `workers + lanes.buffer` items. An item takes a slot in the next stage before it releases its slot in the current one. A full stage stalls the stages above it, so downloads cannot run ahead and scratch disk stays bounded. An item is claimed (`processing`) only when the download stage admits it.
+- **Limits.** One run claims at most `ratelimit.max_downloads_per_run` items (or `--limit`). The pacer gap, the breaker, and `llm.max_usd_per_run` still apply.
+- **Error isolation.** An item error becomes that item's outcome (`retry`, `dead`, or `gone`). Other items keep flowing. Run-level errors (config, policy, provider down, breaker, budget) stop the whole flow.
+- **Cancellation.** Ctrl-C or SIGTERM cancels every in-flight item. Lane threads drain, `tmp/mkb/` is wiped, and `processing` rows go back to `pending`. Committed notes stay, and every write is atomic.
+- **Resume.** When the in-tool summary will run, the visual stage first writes the record with a summary gap (a checkpoint). A restart adopts that sidecar and runs only the summary. Without a checkpoint, a restart reuses the video kept under `media/`.
+- **External fill.** With `llm.vision = "external"` or `llm.summarize = false`, the item is committed with a visual or summary gap. `mkb fill` fills it while the run keeps going.
+
+A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored). The item's `tmp/mkb/` workspace is removed as soon as the visual stage is done.
+
+## Locks
+
+| Lock | Held by | When busy |
+| --- | --- | --- |
+| `state/mkb.run.lock` | `mkb run` (and `wiki`, `reprocess`), `requeue`, `state rebuild`, for the whole command | Fails at once with `RunActive` |
+| `state/mkb.lock` | Each short write: one item's commit or checkpoint, recover, finalize, every `mkb fill put`, `render`, `refresh-stats` | Waits up to `project.lock_timeout_s` (default 300), then `LockTimeout` |
+
+A put during a run waits only for the write in progress. Finalize is one critical section; it is long only when wiki synthesis calls an LLM. Reads that feed a write happen inside the lock, so a put never writes over a newer file.
 
 ## States
 

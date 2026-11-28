@@ -24,6 +24,11 @@ max_downloads_per_run = 300
 breaker_threshold     = 5          # consecutive 429/403s before the run stops
 max_attempts          = 5
 
+[lanes]                            # streaming process: workers per stage; downloads stay one at a time
+# cpu    = 2                       # transcribe workers (audio, VAD, frames, STT)
+# net    = 4                       # visual and summary workers (model calls)
+# buffer = 1                       # items queued before each stage; bounds disk and work
+
 [network]
 # cookies_file = "~/.config/mkb/cookies/tiktok.txt"   # needed for liked/saved sources
 # proxy        = "http://user:pass@residential-proxy:port"

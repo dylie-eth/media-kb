@@ -1,13 +1,13 @@
-# Fill a visual, summary, or wiki gap
+# Fill a visual, summary, wiki, or creator enrichment gap
 
 The collection playbook is `skills/run/SKILL.md`. This skill is the payload contract.
 
-- Keep fill output and put locks in `tmp/`, but not under `tmp/mkb/` (mkb wipes that tree on every run).
+- Keep fill output in `tmp/`, but not under `tmp/mkb/` (mkb wipes that tree on every run).
 - Fill visual, then summary, on each item as soon as it is ready; collection may still be running.
 - `mkb fill pending --stage summary` omits items that still have a visual gap. Wiki comes after a batch.
 - Validate each put against this payload's `schema` before writing.
-- After a batch, confirm `mkb fill pending` is 0. Concurrent puts can clobber each other; serialize them with the flock in the run skill.
-
+- `mkb fill put` holds `state/mkb.lock` and waits for it, so puts are safe in parallel and during a run. Do not add your own lock.
+- After a batch, confirm `mkb fill pending` is 0.
 
 ## Visuals
 
@@ -36,7 +36,15 @@ mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON, and check verbatim quotes against the timeline before put. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return every tag that genuinely applies, and none outside the vocabulary. Add a tag the collections missed, correct a wrong one, and keep the seed when it fits. Do not invent a tag. Log a missing tag as `video_id` plus the suggestion so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links from the enrichment cache in `resources` (`url`, `note`) and in the prose.
+Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON, and check verbatim quotes against the timeline before put. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return every tag that genuinely applies, and none outside the vocabulary. Add a tag the collections missed, correct a wrong one, and keep the seed when it fits. Do not invent a tag. Log a missing tag as `video_id` plus the suggestion so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any creator enrichment (`creator_enrichment`). Put relevant found links from it in `resources` (`url`, `note`) and in the prose.
+
+## Creator enrichment
+
+```bash
+mkb fill put --kb <kb> --stage enrichment <creator-slug> <file.md>
+```
+
+The file is a short markdown list of links found on the creator's public profile (see `skills/run/SKILL.md`). It must not contain HTML comments. mkb sets the `<!-- mkb:enrichment -->` region of `wiki/creators/<slug>.md`, creating the page if the run has not compiled it yet. Summary payloads for that creator include it as `creator_enrichment`. Never edit `wiki/` by hand.
 
 ## Wiki
 
