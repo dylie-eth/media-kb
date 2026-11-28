@@ -52,7 +52,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,
-    help="Personal TikTok knowledgebase builder.",
+    help="Turn TikTok and other media collections into searchable markdown knowledgebases.",
 )
 state_app = typer.Typer(no_args_is_help=True, help="State database maintenance.")
 schema_app = typer.Typer(no_args_is_help=True, help="JSON Schemas for the file formats.")
@@ -72,7 +72,7 @@ class Ctx:
 
 
 CTX = Ctx()
-KbArg = Annotated[str, typer.Argument(help="Knowledgebase name from mkb.toml [kbs.<name>].")]
+KbArg = Annotated[str, typer.Argument(help="Knowledgebase name from config [kbs.<name>].")]
 
 
 def _load() -> tuple[Settings, Secrets]:
@@ -386,7 +386,7 @@ def sql(
 
 @fill_app.command("pending")
 def fill_pending_cmd(
-    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from config [kbs.<name>].")],
     stage: Annotated[
         Literal["visual", "summary", "wiki"], typer.Option("--stage", help="visual, summary, wiki.")
     ],
@@ -410,7 +410,7 @@ def fill_pending_cmd(
 
 @fill_app.command("put")
 def fill_put_cmd(
-    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
+    kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from config [kbs.<name>].")],
     stage: Annotated[
         Literal["visual", "summary", "wiki"], typer.Option("--stage", help="visual, summary, wiki.")
     ],
@@ -497,7 +497,7 @@ def mcp() -> None:
 
 
 INIT_TOML = """\
-# mkb.toml: every key has a default; env vars override (MKB_LLM__SUMMARY=local).
+# mkb.toml: project config for this directory. See README Config for locations and precedence.
 # Machine overrides go in gitignored mkb.local.toml. Secrets go in .env, never here.
 
 [privacy]

@@ -1,6 +1,6 @@
 # media-kb (`mkb`)
 
-`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
+`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a searchable markdown knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
 
 Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, `uv sync --extra linux` selects faster-whisper (CPU int8); set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
 
@@ -28,26 +28,40 @@ flowchart LR
 
 `mkb run <kb>` runs this end to end and resumes after a crash. A rerun with nothing new writes no diff.
 
-## Quickstart (Mac)
+## Install
 
 ```bash
-brew install ffmpeg uv node gh
-git clone git@github.com:dylie-eth/media-kb.git && cd media-kb
-uv sync --extra mac --group dev
-npm i -g @tobilu/qmd
-uv tool install gallery-dl
-cp .env.example .env          # add MKB_OPENROUTER_API_KEY if a role uses openrouter
-uv run mkb init my-kb         # then edit the [kbs.my-kb] sources in mkb.toml
-uv run mkb doctor
-uv run mkb run my-kb --limit 10
-uv run mkb search "creatine dose" --kb my-kb
+# Mac (MLX STT and local vision)
+uv tool install "mkb[mac] @ git+https://github.com/dylie-eth/media-kb@main"
+# Linux (faster-whisper)
+uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"
+```
+
+You also need `ffmpeg`, Node 22+ (`npm i -g @tobilu/qmd`), and `uv tool install gallery-dl`. Then, in a data directory:
+
+```bash
+mkb init my-kb                # writes ./mkb.toml; or copy mkb.example.toml
+# edit [kbs.my-kb] sources
+mkb doctor
+mkb run my-kb --limit 10
+mkb search "creatine dose" --kb my-kb
 ```
 
 Run downloads from a home network only. Never from a VPS, a cloud box, or an office network.
 
-## Configuration
+## Config
 
-One file, `mkb.toml`. Every key has a default in `src/mkb/config.py` and an env override `MKB_<SECTION>__<KEY>` (for example `MKB_LLM__SUMMARY=local`). Secrets belong only in `.env`.
+Settings load from these layers, lowest priority first:
+
+1. Built-in defaults (`src/mkb/config.py`)
+2. User file: `$XDG_CONFIG_HOME/mkb/mkb.toml` (or `~/.config/mkb/mkb.toml`)
+3. `mkb.toml` in the current working directory (a data repo root)
+4. `mkb.local.toml` in the current working directory (gitignored machine overrides)
+5. Environment variables `MKB_<SECTION>__<KEY>` (for example `MKB_LLM__SUMMARY=local`)
+
+A later layer overrides the same key. Nested tables merge: `[kbs.alpha]` in the user file and `[kbs.beta]` in `./mkb.toml` both apply. Copy [mkb.example.toml](mkb.example.toml) to one of those locations, or run `mkb init`. Secrets belong only in `.env`.
+
+Relative paths such as `project.kbs_dir` and `project.state_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the current working directory. `~` is expanded.
 
 ```toml
 [privacy]

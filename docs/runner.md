@@ -4,16 +4,15 @@ This box is Linux, shared, and typically CPU-only. Mac remains the default for M
 
 ## Setup
 
-From the repo root:
+Install with `uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"`, then from the data directory:
 
 ```bash
-uv sync --extra linux --group dev
 npm i -g @tobilu/qmd          # Node >= 22
 uv tool install gallery-dl
-cp .env.example .env          # add MKB_OPENROUTER_API_KEY only if wiki (or a hosted role) uses openrouter
+# add MKB_OPENROUTER_API_KEY in .env only if a hosted role is used
 ```
 
-Put box overrides in gitignored `mkb.local.toml` (merged over committed `mkb.toml`):
+Config locations and precedence are in the README Config section. Typical box overrides go in `~/.config/mkb/mkb.toml` or gitignored `./mkb.local.toml`:
 
 ```toml
 [stt]
@@ -27,20 +26,20 @@ wiki      = "openrouter"
 summarize = false             # runner fills summaries after visuals
 ```
 
-`uv run mkb doctor` must show the active STT backend, `vision external`, `summarize off`, and (if a hosted role is used) whether the OpenRouter key is set.
+`mkb doctor` must show the active STT backend, `vision external`, `summarize off`, and (if a hosted role is used) whether the OpenRouter key is set.
 
 ## Knowledgebases
 
-Bundles live under `project.kbs_dir` (default `kbs/` in this repo). To use a separate data repo, set `kbs_dir` in `mkb.local.toml`. Details are in `docs/layout.md`.
+Bundles live under `project.kbs_dir` (default `kbs/` in this repo). To use a separate data repo, set `project.kbs_dir` (README Config). Details are in `docs/layout.md`.
 
 On an ephemeral VM, keep model weights in `model-cache/` (gitignored, not a dot-cache). Directories named `dist`, `build`, `out`, `coverage`, `target`, or a dot-cache such as `.cache` or `.next` may be wiped on a reset. If `model-cache/` is missing after a reset, the model is downloaded again.
 
 ## Run
 
 ```bash
-uv run mkb init my-kb         # then add [kbs.my-kb] in mkb.local.toml; checklist in skills/run/SKILL.md
-uv run mkb run my-kb --limit 10
-uv run mkb search "creatine dose" --kb my-kb
+mkb init my-kb         # then add [kbs.my-kb] in mkb.local.toml; checklist in skills/run/SKILL.md
+mkb run my-kb --limit 10
+mkb search "creatine dose" --kb my-kb
 ```
 
 Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, photo posts as `<id>/` folders (images + optional audio). After a run with `vision = "external"` and `summarize = false`, notes keep visual and summary gaps and stay `done`. Photo-post images stay under `media/<handle>/<id>/`; extracted video frames live in `media/<handle>/<id>/frames/` until visual fill, then are deleted. The video file itself is kept.
@@ -50,12 +49,12 @@ Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, 
 Follow `skills/run/SKILL.md` (collection, visuals, creator enrichment, summaries, wiki, safety). Payload schemas are in `skills/fill/SKILL.md`. Visuals first, then enrich each creator once, then summaries, then wiki.
 
 ```bash
-uv run mkb render my-kb   # backfill description + profile URL from sidecars after a template change
-uv run mkb fill pending --kb my-kb --stage visual --json
-uv run mkb fill pending --kb my-kb --stage summary --json
-uv run mkb wiki my-kb
-uv run mkb fill pending --kb my-kb --stage wiki --json
-uv run mkb index my-kb
+mkb render my-kb   # backfill description + profile URL from sidecars after a template change
+mkb fill pending --kb my-kb --stage visual --json
+mkb fill pending --kb my-kb --stage summary --json
+mkb wiki my-kb
+mkb fill pending --kb my-kb --stage wiki --json
+mkb index my-kb
 ```
 
 ## TikTok from this IP

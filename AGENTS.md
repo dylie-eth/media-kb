@@ -7,7 +7,7 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 1. **Keep media, never commit it.** Videos live at `media/<handle>/<id>.<ext>` under the KB bundle (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks committed media; `mkb validate` allows media only under `media/`.
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
 3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
-4. **One committed config file:** `mkb.toml`. Defaults live in `config.py`. Env overrides use `MKB_<SECTION>__<KEY>`. Machine overrides go in gitignored `mkb.local.toml`. Secrets only in `.env`.
+4. **Config is layered.** Defaults, then the user file, then `./mkb.toml`, then `./mkb.local.toml`, then `MKB_*` env. The example is `mkb.example.toml`. Details are in the README Config section. Secrets only in `.env`.
 5. **Local or zero-data-retention only.** `privacy.local_only = true` blocks hosted calls. OpenRouter requests always set `provider.zdr = true`. The hosted model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
 6. **Be polite to TikTok.** Never lower pacing defaults. Never download from a datacenter or office network. Never use the main account's cookies.
 
@@ -17,7 +17,7 @@ The tree is about 5,000 lines of Python. That size is accepted. Prefer deleting 
 
 Follow the playbook in [`skills/run/SKILL.md`](skills/run/SKILL.md). It covers setup, collect, visual fill, summary fill, wiki fill, creator enrichment, and index.
 
-One knowledgebase per topic or collection. Each bundle is under `project.kbs_dir` (default `kbs/<name>/`), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in `mkb.toml` or, on this box, gitignored `mkb.local.toml`. The queue is `state/mkb.db`, keyed by KB name. qmd has one collection per KB in `.qmd/`. Add a source to an existing KB when the items belong with that topic. Create a new KB when the topic is distinct. Run one KB at a time. `state/mkb.lock` allows only one `mkb` process. The run skill has the checklist for adding a collection.
+One knowledgebase per topic or collection. Each bundle is under `project.kbs_dir` (default `kbs/<name>/`), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in the user file, `./mkb.toml`, or gitignored `./mkb.local.toml`. The queue is `state/mkb.db`, keyed by KB name. qmd has one collection per KB in `.qmd/`. Add a source to an existing KB when the items belong with that topic. Create a new KB when the topic is distinct. Run one KB at a time. `state/mkb.lock` allows only one `mkb` process. The run skill has the checklist for adding a collection.
 
 ## Use pstack skills
 

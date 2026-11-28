@@ -1,7 +1,6 @@
-# mkb.toml: the committed config. Every key has a default in src/mkb/config.py and can be
-# overridden with env vars, e.g. MKB_LLM__SUMMARY=local or MKB_RATELIMIT__MAX_DOWNLOADS_PER_RUN=50.
-# Machine overrides (STT, vision=external, extra KBs) go in gitignored mkb.local.toml.
-# Secrets live in .env (MKB_OPENROUTER_API_KEY), never here.
+# mkb.example.toml: copy to mkb.toml in a data repo, or to ~/.config/mkb/mkb.toml.
+# Precedence (lowest to highest): defaults, user file, ./mkb.toml, ./mkb.local.toml, MKB_* env.
+# Relative paths resolve against the directory of the file that set them. Secrets stay in .env.
 
 [privacy]
 local_only = false                 # true forbids all hosted calls

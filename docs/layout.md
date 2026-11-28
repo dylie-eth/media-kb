@@ -6,7 +6,7 @@ Each KB is an OKF v0.3 bundle at `<kbs_dir>/<kb>/`. `src/mkb/paths.py` names pat
 
 The default `project.kbs_dir` is `kbs` in this repo, so a bundle is `kbs/<kb>/`. This repo gitignores `kbs/**/media/` and media suffixes. Notes, wiki pages, and `manifest.jsonl` may be committed here.
 
-To keep KB data in a separate private repo, set `project.kbs_dir` in `mkb.toml` or gitignored `mkb.local.toml` to that checkout. A relative path is resolved from the working directory you run `mkb` in (the tool repo root). An absolute path also works. `mkb` does not expand `~` in `kbs_dir`.
+To keep KB data in a separate private repo, set `project.kbs_dir` in the user file, `./mkb.toml`, or `./mkb.local.toml`. Relative paths resolve against the directory of the file that set them; `~` is expanded. See the README Config section.
 
 The run queue stays at `state/mkb.db` in this repo (`project.state_dir`). Temporary work stays under `tmp/`. The qmd index stays in this repo's `.qmd/`, with one collection per KB that points at the bundle. Downloads stay at `<kbs_dir>/<kb>/media/`.
 

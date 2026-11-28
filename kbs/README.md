@@ -11,4 +11,4 @@ The default location for knowledgebases produced by `mkb`. Each subdirectory is 
   wiki/topics, wiki/creators, wiki/syntheses
 ```
 
-Notes are grouped by creator handle. A handle change renames that folder; creators are keyed by TikTok author id. Add a KB with `mkb init` and a `[kbs.<name>]` table in `mkb.toml` or `mkb.local.toml`.
+Notes are grouped by creator handle. A handle change renames that folder; creators are keyed by TikTok author id. Add a KB with `mkb init` and a `[kbs.<name>]` table in the user file, `./mkb.toml`, or `./mkb.local.toml`.

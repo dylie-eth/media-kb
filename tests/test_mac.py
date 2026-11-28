@@ -20,7 +20,7 @@ def test_real_stt_and_local_vision_build_a_valid_kb(project: Path, monkeypatch: 
     monkeypatch.setenv("MKB_LLM__WIKI", "local")
     from mkb.config import load_settings
 
-    s: Settings = load_settings(Path("mkb.toml"))
+    s: Settings = load_settings(Path("mkb.example.toml"))
     report = run_kb("demo", s, load_secrets(), RunOptions(index=False))
     assert report.counts.get("done") == 3, report
     kb = project / "kbs" / "demo"

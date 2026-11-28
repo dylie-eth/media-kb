@@ -13,8 +13,11 @@ from mkb.testing.fakes import FAKE
 
 
 @pytest.fixture(autouse=True)
-def _fast_and_clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _fast_and_clean(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
     monkeypatch.setattr(net, "MAX_WAIT_S", 0.0)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("xdg-config")))
     for var in ("MKB_LLM__SUMMARY", "MKB_LLM__VISION", "MKB_LLM__WIKI", "MKB_OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     FAKE.reset()

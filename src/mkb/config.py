@@ -1,9 +1,14 @@
-"""mkb.toml + optional gitignored mkb.local.toml + MKB_* env. Secrets live only in `Secrets`
-(env + .env), so Settings stays secret-free and printable (`mkb config show`)."""
+"""Layered config: defaults, user file, cwd mkb.toml, cwd mkb.local.toml, MKB_* env.
+
+Secrets live only in `Secrets` (env + .env), so Settings stays secret-free and printable
+(`mkb config show`).
+"""
 
 from __future__ import annotations
 
+import os
 import sys
+import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Self
@@ -13,7 +18,6 @@ from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
-    TomlConfigSettingsSource,
 )
 
 from mkb.errors import ConfigError, PolicyError
@@ -90,9 +94,9 @@ class KBCfg(Section):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        toml_file="mkb.toml", env_prefix="MKB_", env_nested_delimiter="__", extra="forbid", frozen=True
+        env_prefix="MKB_", env_nested_delimiter="__", extra="forbid", frozen=True
     )
-    toml_path: ClassVar[Path] = Path("mkb.toml")
+    toml_path: ClassVar[Path | None] = None  # explicit project file; else cwd / mkb.toml
 
     project: ProjectCfg = ProjectCfg()
     privacy: PrivacyCfg = PrivacyCfg()
@@ -130,12 +134,11 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # precedence: CLI/init > MKB_* env > mkb.local.toml > mkb.toml. No .env here: secrets only.
+        # Highest first: CLI/init, MKB_* env, then merged TOML layers. No .env here: secrets only.
         sources: list[PydanticBaseSettingsSource] = [init_settings, env_settings]
-        local = cls.toml_path.with_name("mkb.local.toml")
-        if local.is_file():
-            sources.append(TomlConfigSettingsSource(settings_cls, toml_file=local))
-        sources.append(TomlConfigSettingsSource(settings_cls, toml_file=cls.toml_path))
+        merged = _merged_toml(cls.toml_path)
+        if merged:
+            sources.append(_DictSource(settings_cls, merged))
         return tuple(sources)
 
     def kb(self, name: str) -> KBCfg:
@@ -176,27 +179,110 @@ class Secrets(BaseSettings):
         return tuple(v.get_secret_value() for v in (self.openrouter_api_key,) if v is not None)
 
 
+def user_config_path() -> Path:
+    """`$XDG_CONFIG_HOME/mkb/mkb.toml`, or `~/.config/mkb/mkb.toml` when XDG_CONFIG_HOME is unset."""
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".config"
+    return base / "mkb" / "mkb.toml"
+
+
+def _abs(value: str | Path, root: Path) -> Path:
+    path = Path(value).expanduser()
+    return path if path.is_absolute() else (root / path).resolve()
+
+
+def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    out = dict(base)
+    for key, value in overlay.items():
+        if key in out and isinstance(out[key], dict) and isinstance(value, dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def _resolve_paths(data: dict[str, Any], root: Path) -> dict[str, Any]:
+    """Resolve relative path fields against the directory of the file that set them."""
+    data = _deep_merge({}, data)
+    project = data.get("project")
+    if isinstance(project, dict):
+        for key in ("kbs_dir", "state_dir", "tmp_dir", "model_cache_dir"):
+            if project.get(key):
+                project[key] = str(_abs(project[key], root))
+    network = data.get("network")
+    if isinstance(network, dict) and network.get("cookies_file"):
+        network["cookies_file"] = str(_abs(network["cookies_file"], root))
+    for kb in (data.get("kbs") or {}).values():
+        if not isinstance(kb, dict):
+            continue
+        for src in kb.get("sources") or []:
+            if isinstance(src, dict) and src.get("path"):
+                src["path"] = str(_abs(src["path"], root))
+    return data
+
+
+def _merged_toml(project_path: Path | None) -> dict[str, Any]:
+    """Lowest to highest: user file, project mkb.toml, sibling mkb.local.toml."""
+    if project_path is None:
+        project_path = Path("mkb.toml")
+        local_path = Path("mkb.local.toml")
+    else:
+        local_path = project_path.with_name("mkb.local.toml")
+    merged: dict[str, Any] = {}
+    for path in (user_config_path(), project_path, local_path):
+        if path.is_file():
+            with path.open("rb") as fh:
+                merged = _deep_merge(merged, _resolve_paths(tomllib.load(fh), path.parent))
+    return merged
+
+
+class _DictSource(PydanticBaseSettingsSource):
+    """One already-merged TOML dict, used as a pydantic-settings source."""
+
+    def __init__(self, settings_cls: type[BaseSettings], data: dict[str, Any]) -> None:
+        super().__init__(settings_cls)
+        self._data = data
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        if field_name in self._data:
+            return self._data[field_name], field_name, False
+        return None, field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        return dict(self._data)
+
+
 def _expand(settings: Settings) -> Settings:
-    """Expand ~ in user paths once, at the boundary."""
+    """Resolve remaining relative paths (defaults and env) against the current working directory."""
+    root = Path.cwd()
+    proj = settings.project
+    proj = proj.model_copy(
+        update={
+            key: _abs(getattr(proj, key), root)
+            for key in ("kbs_dir", "state_dir", "tmp_dir", "model_cache_dir")
+        }
+    )
     net = settings.network
     if net.cookies_file is not None:
-        net = net.model_copy(update={"cookies_file": net.cookies_file.expanduser()})
+        net = net.model_copy(update={"cookies_file": _abs(net.cookies_file, root)})
     kbs: dict[str, KBCfg] = {}
     for name, kb in settings.kbs.items():
         srcs = tuple(
-            s.model_copy(update={"path": s.path.expanduser()})
+            s.model_copy(update={"path": _abs(s.path, root)})
             if isinstance(s, ExportSrc | LocalFilesSrc)
             else s
             for s in kb.sources
         )
         kbs[name] = kb.model_copy(update={"sources": srcs})
-    return settings.model_copy(update={"network": net, "kbs": kbs})
+    return settings.model_copy(update={"project": proj, "network": net, "kbs": kbs})
 
 
-def load_settings(path: Path = Path("mkb.toml"), **overrides: Any) -> Settings:
-    """Parse mkb.toml, optional mkb.local.toml, and env. Validation problems become one ConfigError."""
-    if not path.exists() and path != Path("mkb.toml"):
-        raise ConfigError(f"config file not found: {path}")
+def load_settings(path: Path | None = None, **overrides: Any) -> Settings:
+    """Load layered config. `path` is the project mkb.toml (cwd / mkb.toml when omitted)."""
+    if path is not None and not path.exists():
+        if path != Path("mkb.toml"):
+            raise ConfigError(f"config file not found: {path}")
+        path = None
     Settings.toml_path = path
     try:
         return _expand(Settings(**overrides))
@@ -211,7 +297,8 @@ def load_settings(path: Path = Path("mkb.toml"), **overrides: Any) -> Settings:
             if isinstance(inner, PolicyError):
                 raise inner from None
             lines.append(f"{loc or '<root>'}: {err['msg']}")
-        raise ConfigError(f"invalid config ({path}):\n  " + "\n  ".join(lines)) from None
+        label = path or user_config_path()
+        raise ConfigError(f"invalid config ({label}):\n  " + "\n  ".join(lines)) from None
 
 
 def load_secrets() -> Secrets:

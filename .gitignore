@@ -5,6 +5,7 @@ tmp/
 .env
 .env.*
 !.env.example
+mkb.toml
 mkb.local.toml
 *cookies*.txt
 # kept downloads; suffixes below catch a file added anywhere else

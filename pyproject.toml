@@ -1,7 +1,7 @@
 [project]
 name = "mkb"
 version = "0.1.0"
-description = "Turn TikTok collections into private, queryable OKF knowledgebases."
+description = "Turn TikTok and other media collections into searchable markdown knowledgebases."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
