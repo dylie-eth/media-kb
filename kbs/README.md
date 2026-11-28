@@ -1,9 +1,9 @@
 # kbs
 
-Each subdirectory is one knowledgebase (an OKF v0.3 bundle) produced by `mkb`.
+The default location for knowledgebases produced by `mkb`. Each subdirectory is one OKF v0.3 bundle. To store bundles in a separate private repo, set `project.kbs_dir`. See [docs/layout.md](../docs/layout.md).
 
 ```
-kbs/<kb>/
+<kbs_dir>/<kb>/
   index.md
   log.md
   manifest.jsonl
@@ -11,4 +11,4 @@ kbs/<kb>/
   wiki/topics, wiki/creators, wiki/syntheses
 ```
 
-Notes are grouped by creator handle. A handle change renames that folder; creators are keyed by TikTok author id. See [docs/layout.md](../docs/layout.md). Add a KB with `mkb init` and a `[kbs.<name>]` table in `mkb.toml`.
+Notes are grouped by creator handle. A handle change renames that folder; creators are keyed by TikTok author id. Add a KB with `mkb init` and a `[kbs.<name>]` table in `mkb.toml` or `mkb.local.toml`.

@@ -20,4 +20,4 @@ Providers are chosen at the config/registry boundary (`stt.backend`, `llm.vision
 
 ## Idempotency
 
-A rerun with nothing new must produce zero diff under `kbs/`. `KbWriter` writes only when bytes change and keeps `generated.at` when that timestamp is the only difference. Wiki merges update only `<!-- mkb:… -->` regions.
+A rerun with nothing new must produce zero diff under the KB bundle. `KbWriter` writes only when bytes change and keeps `generated.at` when that timestamp is the only difference. Wiki merges update only `<!-- mkb:… -->` regions.

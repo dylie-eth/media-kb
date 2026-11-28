@@ -1,6 +1,6 @@
 # media-kb (`mkb`)
 
-`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `kbs/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
+`mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a private knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
 
 Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, `uv sync --extra linux` selects faster-whisper (CPU int8); set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
 
@@ -103,10 +103,10 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 
 ## Knowledgebase layout
 
-Each KB is an OKF v0.3 bundle under `kbs/<kb>/`. Notes are grouped by creator handle (`notes/<handle>/<id>.md`). Sidecars sit next to their notes. A handle change renames that folder; creators are keyed by the stable TikTok author id, so links and human wiki text stay valid.
+Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`). See [docs/layout.md](docs/layout.md). Notes are grouped by creator handle (`notes/<handle>/<id>.md`). Sidecars sit next to their notes. A handle change renames that folder; creators are keyed by the stable TikTok author id, so links and human wiki text stay valid.
 
 ```
-kbs/<kb>/
+<kbs_dir>/<kb>/
   index.md                 # bundle root
   log.md                   # OKF update log
   manifest.jsonl           # one row per video; used by mkb sql
@@ -130,7 +130,7 @@ The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is t
 
 - Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
 - Hosted calls go to OpenRouter with `provider.zdr = true`. The model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
-- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `kbs/<kb>/media/` and gitignored. `scripts/guard.py` blocks a media file that is tracked or staged; `mkb validate` allows media only under `media/`.
+- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `<kbs_dir>/<kb>/media/` and gitignored. `scripts/guard.py` blocks a media file that is tracked or staged; `mkb validate` allows media only under `media/`.
 - Do not use your main TikTok account's cookies.
 
 ## Agents and skills

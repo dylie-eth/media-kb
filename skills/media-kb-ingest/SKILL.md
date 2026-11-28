@@ -9,5 +9,5 @@ description: Create or refresh a media-kb knowledgebase from TikTok sources (col
 2. New KB: add a `[kbs.<name>]` table with sources to `mkb.toml` (kinds: collection, profile, urls, export, liked, saved, local-files). `liked`/`saved` need `network.cookies_file` from the list owner's account (a dedicated collector account; never the main account).
 3. `mkb run <kb>`. If the circuit breaker trips, stop, report the time (America/Nassau), and suggest waiting ≥ 30 min or refreshing cookies. Never lower pacing to push through.
 4. `mkb status <kb>`: summarize done / gone / retry / dead and recent errors. `mkb retry <kb>` requeues retryable items; `--gaps` refills missing summaries or visuals.
-5. `mkb validate <kb>`, then show `git diff --stat kbs/<kb>` and propose the commit `kb(<kb>): +N videos`. Don't push without Dylan's go-ahead.
+5. `mkb validate <kb>`, then show `git diff --stat` in the bundle repo (`project.kbs_dir`, see `docs/layout.md`) and propose the commit `kb(<kb>): +N videos`. Don't push without Dylan's go-ahead.
 6. Downloads run on Dylan's Mac (home IP). On a server or the assistant's box, only index, query, render.

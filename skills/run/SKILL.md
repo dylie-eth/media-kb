@@ -8,7 +8,7 @@ Work in batches of 3–5. Prefer `mkb.local.toml` (gitignored) for box overrides
 
 One KB per topic or collection. `reps` stays its own KB. A distinct collection, such as a fitness one, gets a new KB.
 
-Each KB is the bundle at `kbs/<name>/`, with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in `mkb.toml` or gitignored `mkb.local.toml`. The run queue is `state/mkb.db`, keyed by KB name. qmd has one named collection per KB under `.qmd/`. Path details are in `docs/layout.md`.
+Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in `mkb.toml` or gitignored `mkb.local.toml`. The run queue is `state/mkb.db` in this repo, keyed by KB name. qmd has one named collection per KB under this repo's `.qmd/`. Path details, including how to point `kbs_dir` at a separate data repo, are in `docs/layout.md`.
 
 Add a source to an existing KB when the items belong with that topic and should share wiki pages and search. Create a new KB when the topic is distinct.
 
@@ -18,7 +18,7 @@ Run and fill one KB at a time. `state/mkb.lock` allows only one `mkb` process. P
 
 On this box, add the KB in `mkb.local.toml`. Do not edit committed `mkb.toml` for a machine-only collection, and do not commit the local file. If the source is a `tiktok.com/t/` short link, resolve it to the canonical `/@handle/collection/Name-id` URL first.
 
-1. `uv run mkb init <kb>`. This creates `kbs/`, `state/`, and `tmp/` if needed. It leaves an existing `mkb.toml` unchanged.
+1. `uv run mkb init <kb>`. This creates `project.kbs_dir`, `state/`, and `tmp/` if needed. It leaves an existing `mkb.toml` unchanged.
 2. Add the table to `mkb.local.toml`:
 
 ```toml

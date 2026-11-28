@@ -31,7 +31,9 @@ summarize = false             # runner fills summaries after visuals
 
 ## Knowledgebases
 
-KBs live at `/workspace/media-kb/kbs`. Media under `kbs/<kb>/media/` is gitignored. `/workspace` survives box replacement except for directories named `dist`, `build`, `out`, `coverage`, `target`, or a dot-cache such as `.cache` / `.next`. Faster-whisper weights go to `model-cache/` (gitignored, not a dot-cache) so they are not wiped. If that directory is missing after a replacement, the model is downloaded again.
+Bundles live under `project.kbs_dir` (default `kbs/` in this repo). To use a separate data repo, set `kbs_dir` in `mkb.local.toml`. Details are in `docs/layout.md`.
+
+`/workspace` survives box replacement except for directories named `dist`, `build`, `out`, `coverage`, `target`, or a dot-cache such as `.cache` / `.next`. Faster-whisper weights go to `model-cache/` (gitignored, not a dot-cache) so they are not wiped. If that directory is missing after a replacement, the model is downloaded again.
 
 ## Run
 
