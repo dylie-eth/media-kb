@@ -48,6 +48,7 @@ type Kind = Literal["collector", "downloader", "transcriber", "llm", "wiki", "se
 type Stage = Literal["captions", "vad", "transcribe", "frames", "observe", "summary", "render"]
 type LlmTarget = Literal["local", "openrouter"]
 type VisionTarget = Literal["local", "openrouter", "external"]
+type WikiTarget = Literal["local", "openrouter", "external"]
 type SttBackend = Literal["auto", "mlx", "faster-whisper"]
 type LlmRole = Literal["vision", "summary", "wiki"]
 

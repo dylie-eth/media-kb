@@ -107,6 +107,8 @@ class Creator(Frozen):
     handle: Handle
     platform_user_id: str | None = None
     display_name: str | None = None
+    bio: str | None = None
+    bio_link: str | None = None  # link-in-bio from metadata when present; agents enrich the rest
 
     @property
     def slug(self) -> str:
@@ -173,6 +175,14 @@ def tiktok_url(handle: str | None, vid: str, kind: str = "video") -> str:
     return f"https://www.tiktok.com/{handle or '@_'}/{kind}/{vid}"
 
 
+def _bio_fields(src: Mapping[str, Any]) -> dict[str, str]:
+    """Pull a channel bio / link-in-bio from yt-dlp or gallery-dl fields when they are already there."""
+    bio = _str(src.get("signature")) or _str(src.get("bio")) or _str(src.get("channel_description"))
+    raw = src.get("bioLink") or src.get("bio_link")
+    link = _str(raw.get("link") or raw.get("url")) if isinstance(raw, Mapping) else _str(raw)
+    return {k: v for k, v in (("bio", bio), ("bio_link", link)) if v}
+
+
 class Discovered(Frozen):
     key: VideoKey
     platform: Platform
@@ -200,6 +210,7 @@ class Discovered(Frozen):
                 handle=f"@{handle.lstrip('@')}",
                 platform_user_id=_str(entry.get("uploader_id")),
                 display_name=_str(entry.get("channel")),
+                **_bio_fields(entry),
             )
             if handle
             else None
@@ -239,7 +250,10 @@ class Discovered(Frozen):
         caption = _str(kw.get("desc")) or ""
         creator = (
             Creator(
-                handle=f"@{handle}", platform_user_id=_str(a.get("id")), display_name=_str(a.get("nickname"))
+                handle=f"@{handle}",
+                platform_user_id=_str(a.get("id")),
+                display_name=_str(a.get("nickname")),
+                **_bio_fields(a),
             )
             if handle
             else None
@@ -469,6 +483,11 @@ class Entity(Frozen):
     kind: Literal["person", "organization", "product", "place", "work", "concept"]
 
 
+class Resource(Frozen):
+    url: str = Field(description="Public http(s) URL (spreadsheet, store, Beacons, Linktree, etc.).")
+    note: str = Field(description="One line on what it is, as found (never invented).")
+
+
 class VideoSummary(Frozen):
     title: str = Field(description="Specific, informative, at most 90 characters; no clickbait, no emoji.")
     tldr: str = Field(description="One or two sentences, at most 280 characters.")
@@ -478,6 +497,10 @@ class VideoSummary(Frozen):
     quotes: tuple[Quote, ...] = Field(description="0-3 memorable verbatim lines.")
     entities: tuple[Entity, ...]
     topics: tuple[str, ...] = Field(description="1-5 lowercase topic phrases, most specific first.")
+    resources: tuple[Resource, ...] = Field(
+        default=(),
+        description="Creator links or lists found during enrichment (spreadsheets, stores). Empty if none.",
+    )
     content_type: Literal[
         "tutorial", "review", "news", "opinion", "story", "comedy", "demo", "interview", "other"
     ]

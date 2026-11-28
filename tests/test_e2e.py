@@ -53,7 +53,9 @@ def test_full_run_builds_a_valid_kb(project: Path) -> None:
     # the product: a readable note with timeline, citations and qmd metadata
     fm, body = split_frontmatter((kb / speech.note_relpath()).read_text())
     assert fm["type"] == "Video" and fm["qmd"]["metadata"]["creator"] == "@fitcoach"
+    assert fm["x-mkb-source"]["creator"]["profile_url"] == "https://www.tiktok.com/@fitcoach"
     assert "## Timeline" in body and "[^v7300000000000000001]" in body
+    assert "## Description" in body and "[profile](https://www.tiktok.com/@fitcoach)" in body
     # wiki: topic pages exist for shared topics, creator pages for every creator
     assert (kb / "wiki/topics/creatine.md").exists() and (kb / "wiki/creators/liftlab.md").exists()
     assert (kb / "notes/index.md").is_file() and (kb / "wiki/topics/index.md").is_file()
@@ -194,6 +196,8 @@ def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
     assert payload["system"] and payload["schema"]["title"] == "VideoSummary"
     item = next(i for i in payload["items"] if i["video_id"] == speech.attribution.video_id)
     assert item["user"] and item["note_path"] == speech.note_relpath()
+    assert item["creator_profile_url"] == "https://www.tiktok.com/@fitcoach"
+    assert "profile: https://www.tiktok.com/@fitcoach" in item["user"]
     raw = json.dumps(FakeLlm(s, load_secrets())._summary(None, {"timeline": timeline_of(speech)}))  # type: ignore[arg-type]
     put("demo", s, load_secrets(), "summary", speech.attribution.video_id, raw)
     filled = {r.attribution.video_id: r for r in read_records(project / "kbs" / "demo")}[

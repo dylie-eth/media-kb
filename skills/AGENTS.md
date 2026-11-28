@@ -7,4 +7,4 @@ These skills are the agent interface for ask, ingest, and wiki work. Keep each `
 - Ask: search, then read full notes, then SQL for counts. Cite `@creator, YYYY-MM-DD, m:ss`. Say what the KB does not cover.
 - Do not push a `kb(<kb>):` commit without Dylan's go-ahead.
 
-`skills/fill` is the external visual and summary skill; see `docs/runner.md`.
+`skills/run` is the collection and fill playbook; `skills/fill` is the visual/summary/wiki payload contract.

@@ -13,7 +13,7 @@ uv tool install gallery-dl
 cp .env.example .env          # add MKB_OPENROUTER_API_KEY only if wiki (or a hosted role) uses openrouter
 ```
 
-In `mkb.toml` on this box:
+Put box overrides in gitignored `mkb.local.toml` (merged over committed `mkb.toml`):
 
 ```toml
 [stt]
@@ -45,21 +45,16 @@ Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, 
 
 ## Fill loop (runner subagents)
 
-Visuals first, then summaries. `pending --stage summary` skips items that still have a visual gap.
+Follow `skills/run/SKILL.md` (collection, visuals, creator enrichment, summaries, wiki, safety). Payload schemas are in `skills/fill/SKILL.md`. Visuals first, then enrich each creator once, then summaries, then wiki.
 
 ```bash
-uv run mkb fill pending --kb my-kb --stage visual --json > /tmp/visuals.json
-# For each item (batch 3–5 in parallel): follow skills/fill/SKILL.md;
-# view each frame path with your image tool; write FrameObservations JSON, then:
-uv run mkb fill put --kb my-kb --stage visual <video-id> /tmp/<id>-visual.json
-
-uv run mkb fill pending --kb my-kb --stage summary --json > /tmp/summaries.json
-# Same batching: write VideoSummary JSON, then:
-uv run mkb fill put --kb my-kb --stage summary <video-id> /tmp/<id>-summary.json
-uv run mkb wiki my-kb && uv run mkb index my-kb
+uv run mkb render my-kb   # backfill description + profile URL from sidecars after a template change
+uv run mkb fill pending --kb my-kb --stage visual --json
+uv run mkb fill pending --kb my-kb --stage summary --json
+uv run mkb wiki my-kb
+uv run mkb fill pending --kb my-kb --stage wiki --json
+uv run mkb index my-kb
 ```
-
-`pending` embeds the system prompt, user prompt, and schema from the same Jinja templates the LLM path uses. Visual pending also lists frame paths and timestamps. `put` validates against the same model and re-renders the note. After a batch, recompile the wiki and the search index.
 
 ## TikTok from this IP
 

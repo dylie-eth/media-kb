@@ -1,9 +1,15 @@
 # {{ title }}
 
-[{{ a.creator.handle }}](../../wiki/creators/{{ a.creator.slug }}.md) · posted {{ a.posted_at.date().isoformat() }}{% if m.duration_s %} · {{ mmss(m.duration_s) }}{% endif %}{% if m.kind == "photo" %} · photo post{% endif %} · [watch on TikTok]({{ a.canonical_url }})[^{{ src_id }}]
+[{{ a.creator.handle }}](../../wiki/creators/{{ a.creator.slug }}.md) · [profile]({{ a.creator.profile_url }}) · posted {{ a.posted_at.date().isoformat() }}{% if m.duration_s %} · {{ mmss(m.duration_s) }}{% endif %}{% if m.kind == "photo" %} · photo post{% endif %} · [watch on TikTok]({{ a.canonical_url }})[^{{ src_id }}]
 {% if a.availability.status == "gone" %}
 > **Unavailable:** this video was deleted or made private ({{ a.availability.reason or "no reason given" }}); the note keeps what was collected.
 {% endif %}
+{%- if m.caption %}
+
+## Description
+
+> {{ m.caption | replace("\n", "\n> ") }}
+{%- endif %}
 {%- if s %}
 
 ## Summary
@@ -27,6 +33,11 @@
 {% for q in s.quotes %}> "{{ q.text }}" ({{ at(q.at) }})
 {% endfor %}
 {%- endif %}
+{%- if s.resources %}
+### Resources
+{% for r in s.resources %}- [{{ r.note }}]({{ r.url }})
+{% endfor %}
+{%- endif %}
 ### Topics and entities
 - Topics: {{ s.topics | join(", ") or "none" }}
 - Entities: {% for e in s.entities %}{{ e.name }} ({{ e.kind }}){% if not loop.last %}, {% endif %}{% else %}none{% endfor %}
@@ -48,8 +59,9 @@
 {% endif %}
 {%- else %}*No speech or visual events were extracted.*
 {% endfor %}
-## Caption and hashtags
+{% if m.hashtags %}## Hashtags
 
-{% if m.caption %}> {{ m.caption | replace("\n", "\n> ") }}{% else %}*No caption.*{% endif %}
+{{ m.hashtags | join(", ") }}
+{% endif %}
 
 [^{{ src_id }}]: TikTok video by {{ a.creator.handle }}, posted {{ a.posted_at.date().isoformat() }}, collected {{ a.collected_at.date().isoformat() }} for the {{ kb }} KB.

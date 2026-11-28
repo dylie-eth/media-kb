@@ -183,7 +183,7 @@
           "default": "local"
         },
         "wiki": {
-          "$ref": "#/$defs/LlmTarget",
+          "$ref": "#/$defs/WikiTarget",
           "default": "openrouter"
         }
       },
@@ -613,6 +613,14 @@
       "type": "object"
     },
     "VisionTarget": {
+      "enum": [
+        "local",
+        "openrouter",
+        "external"
+      ],
+      "type": "string"
+    },
+    "WikiTarget": {
       "enum": [
         "local",
         "openrouter",

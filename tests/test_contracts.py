@@ -13,7 +13,8 @@ from mkb.collectors.export import ExportCollector
 from mkb.collectors.local import LocalFileDownloader, LocalFilesCollector, UrlListCollector
 from mkb.config import Secrets, Settings, load_secrets
 from mkb.errors import RateLimited, ValidationFailed
-from mkb.fsutil import Workspace
+from mkb.fill import pending, put_wiki
+from mkb.fsutil import Workspace, split_frontmatter
 from mkb.kb.render import render_note, render_sidecar
 from mkb.kb.wiki import CheckedSynthesis, MkbCompiler
 from mkb.kb.write import KbWriter
@@ -231,6 +232,27 @@ def test_wiki_synthesis_rejects_citations_outside_the_page() -> None:
     }
     with pytest.raises(ValueError, match="not members"):
         CheckedSynthesis.model_validate(bad, context={"members": {"7430000000000000001"}})
+
+
+def test_wiki_fill_put_survives_later_compile(tmp_path: Path) -> None:
+    kb_dir, snap = _kb(tmp_path / "kbs" / "kb")
+    settings = S.model_copy(update={"project": S.project.model_copy(update={"kbs_dir": tmp_path / "kbs"})})
+    w = KbWriter(kb_dir, T0)
+    w.apply(MkbCompiler(S, SEC).compile(snap, kb_dir, None))
+    payload = pending("kb", settings, "wiki")
+    item = next(i for i in payload["items"] if i["slug"] == "creatine")
+    assert item["user"] and item["member_ids"]
+    raw = json.dumps(FakeLlm(S, SEC)._wiki(None, {"members": item["member_ids"]}))  # type: ignore[arg-type]
+    rel = put_wiki("kb", settings, SEC, "creatine", raw)
+    page = tmp_path / "kbs" / "kb" / rel
+    assert "videos discuss this topic" in page.read_text()
+    w.apply(MkbCompiler(S, SEC).compile(snap, kb_dir, None))
+    text = page.read_text()
+    assert "videos discuss this topic" in text and "Not synthesized yet" not in text
+    fm, _ = split_frontmatter(text)
+    assert fm["x-mkb-wiki"]["synthesized_by"] == "fill-put"
+    slugs = [i["slug"] for i in pending("kb", settings, "wiki")["items"]]
+    assert "creatine" not in slugs
 
 
 # ---------------------------------------------------------------- SearchIndex (real qmd)

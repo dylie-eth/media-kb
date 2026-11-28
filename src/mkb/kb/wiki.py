@@ -25,6 +25,59 @@ from mkb.types import DataPolicy, Lane
 
 MIN_TOPIC_VIDEOS = 2
 
+NOT_SYNTHESIZED = (
+    "*Not synthesized yet: run `mkb wiki <kb>` with an LLM, or `mkb fill pending --kb <kb> --stage wiki`.*"
+)
+
+
+def needs_wiki(path: Path, inputs: str) -> bool:
+    """True when the topic page is missing, still a placeholder, or the member summaries changed."""
+    if not path.exists():
+        return True
+    text = path.read_text()
+    if "Not synthesized yet" in text:
+        return True
+    fm, _ = split_frontmatter(text)
+    extra: Mapping[str, Any] = fm.get("x-mkb-wiki") or {}  # pyright: ignore[reportAssignmentType]
+    return extra.get("inputs_sha") != inputs
+
+
+def topic_inputs_sha(members: Sequence[VideoRecord]) -> str:
+    return fingerprint(*sorted(r.model_dump_json(include={"key", "summary"}) for r in members))
+
+
+def topic_groups(records: Sequence[VideoRecord]) -> dict[str, tuple[str, list[VideoRecord]]]:
+    """Slug -> (display name, members) for topics that have at least MIN_TOPIC_VIDEOS videos."""
+    recs = [r for r in records if r.attribution.availability.status == "available"] or list(records)
+    by_topic: dict[str, list[VideoRecord]] = defaultdict(list)
+    names: dict[str, Counter[str]] = defaultdict(Counter)
+    for r in recs:
+        for t in r.summary.topics if r.summary else ():
+            if r not in by_topic[topic_slug(t)]:
+                by_topic[topic_slug(t)].append(r)
+            names[topic_slug(t)][t] += 1
+    return {
+        slug: (names[slug].most_common(1)[0][0], members)
+        for slug, members in by_topic.items()
+        if len(members) >= MIN_TOPIC_VIDEOS
+    }
+
+
+def synthesis_user_prompt(name: str, members: Sequence[VideoRecord]) -> str:
+    """The user prompt the in-process wiki LLM and `mkb fill --stage wiki` both send."""
+    lines = [f"Subject: {name}", "<videos>"]
+    for r in members:
+        s = r.summary
+        assert s is not None
+        lines.append(
+            f"- id: {r.attribution.video_id} | {r.attribution.creator.handle} | "
+            f"{r.attribution.posted_at.date().isoformat()}\n  summary: {s.summary}"
+        )
+        lines += [f"  point ({p.at:.0f}s): {p.text}" for p in s.key_points]
+        lines += [f"  claim ({c.at:.0f}s, {c.kind}): {c.text}" for c in s.claims]
+    lines.append("</videos>")
+    return "\n".join(lines)
+
 
 class CheckedSynthesis(Synthesis):
     """Synthesis whose citations must all be member videos (context={"members": set_of_ids})."""
@@ -113,19 +166,15 @@ class MkbCompiler:
         return f"mkb-compiler/{__version__}+prompt:{WIKI_VERSION}:{prompt_sha('wiki_system.md.j2')}"
 
     def compile(self, kb: KbSnapshot, kb_dir: Path, llm: Llm | None) -> tuple[FileChange, ...]:
-        recs = [r for r in kb.records if r.attribution.availability.status == "available"] or list(kb.records)
         by_creator: dict[str, list[VideoRecord]] = defaultdict(list)
-        by_topic: dict[str, list[VideoRecord]] = defaultdict(list)
-        names: dict[str, Counter[str]] = defaultdict(Counter)
         for r in kb.records:
             c = r.attribution.creator
             by_creator[note_folder(c.handle, c.platform_user_id)].append(r)
-        for r in recs:
-            for t in r.summary.topics if r.summary else ():
-                if r not in by_topic[topic_slug(t)]:
-                    by_topic[topic_slug(t)].append(r)
-                names[topic_slug(t)][t] += 1
-        topics = {k: v for k, v in by_topic.items() if len(v) >= MIN_TOPIC_VIDEOS}
+        grouped = topic_groups(kb.records)
+        topics = {slug: members for slug, (_name, members) in grouped.items()}
+        names: dict[str, Counter[str]] = defaultdict(Counter)
+        for slug, (name, _members) in grouped.items():
+            names[slug][name] += 1
         changes: list[FileChange] = []
         for folder, members in sorted(by_creator.items()):
             c = members[0].attribution.creator
@@ -135,9 +184,18 @@ class MkbCompiler:
                 "profile_url": c.profile_url,
                 "platform_user_id": c.platform_user_id,
             }
+            if c.bio:
+                extra["bio"] = c.bio
+            if c.bio_link:
+                extra["bio_link"] = c.bio_link
             head = _page("Creator", c.handle, f"Videos by {c.handle} in this KB.", members, "../..", extra)
-            notes_link = f"Notes: [{folder}/](../../{NOTES}/{folder}/index.md)"
-            body = _auto(f"{notes_link}\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
+            lines = [f"Profile: [{c.handle}]({c.profile_url})"]
+            if c.bio:
+                lines.append(f"Bio: {c.bio}")
+            if c.bio_link:
+                lines.append(f"Bio link: {c.bio_link}")
+            lines.append(f"Notes: [{folder}/](../../{NOTES}/{folder}/index.md)")
+            body = _auto("\n".join(lines) + f"\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
             changes.append(self._merge(kb_dir, f"wiki/creators/{folder}.md", head + body))
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
@@ -151,7 +209,7 @@ class MkbCompiler:
         path = kb_dir / rel
         old_fm, _ = split_frontmatter(path.read_text()) if path.exists() else ({}, "")
         old_extra: Mapping[str, Any] = old_fm.get("x-mkb-wiki") or {}  # pyright: ignore[reportAssignmentType]
-        inputs = fingerprint(*sorted(r.model_dump_json(include={"key", "summary"}) for r in members))
+        inputs = topic_inputs_sha(members)
         synth_md: str | None = None
         synthesized_by = old_extra.get("synthesized_by")
         inputs_sha = old_extra.get("inputs_sha")
@@ -162,7 +220,7 @@ class MkbCompiler:
             except ItemError as e:
                 self.errors.append(f"{rel}: synthesis kept previous version ({type(e).__name__})")
         if synth_md is None and not path.exists():
-            synth_md = "*Not synthesized yet: run `mkb wiki <kb>` with an LLM configured.*"
+            synth_md = NOT_SYNTHESIZED
         creators = {r.attribution.creator.handle for r in members}
         posted = sorted(r.attribution.posted_at.date().isoformat() for r in members)
         extra: dict[str, Any] = {
@@ -189,21 +247,48 @@ class MkbCompiler:
             body += "\n## My notes\n\n"
         return self._merge(kb_dir, rel, head + body)
 
+    def write_synthesis(
+        self,
+        kb_dir: Path,
+        slug: str,
+        name: str,
+        members: list[VideoRecord],
+        synthesis: Synthesis,
+        synthesized_by: str,
+    ) -> FileChange:
+        """Write a validated Synthesis into the topic page (same path as the in-process LLM)."""
+        rel = f"wiki/topics/{slug}.md"
+        inputs = topic_inputs_sha(members)
+        synth_md = _synthesis_md(synthesis, {r.attribution.video_id: r for r in members})
+        creators = {r.attribution.creator.handle for r in members}
+        posted = sorted(r.attribution.posted_at.date().isoformat() for r in members)
+        extra: dict[str, Any] = {
+            "members": len(members),
+            "creators": len(creators),
+            "first_posted": posted[0],
+            "last_posted": posted[-1],
+            "inputs_sha": inputs,
+            "synthesized_by": synthesized_by,
+        }
+        head = _page(
+            "Topic",
+            name.capitalize(),
+            f"What {len(creators)} creators in this KB say about {name}.",
+            members,
+            "../..",
+            extra,
+        )
+        body = f"<!-- mkb:synthesis -->\n{synth_md}\n<!-- /mkb:synthesis -->\n\n"
+        body += _auto(f"## Videos ({len(members)})\n\n{_table(members, '..')}")
+        path = kb_dir / rel
+        if not path.exists():
+            body += "\n## My notes\n\n"
+        return self._merge(kb_dir, rel, head + body)
+
     def _synthesize(self, llm: Llm, name: str, members: list[VideoRecord]) -> str:
-        lines = [f"Subject: {name}", "<videos>"]
-        for r in members:
-            s = r.summary
-            assert s is not None
-            lines.append(
-                f"- id: {r.attribution.video_id} | {r.attribution.creator.handle} | "
-                f"{r.attribution.posted_at.date().isoformat()}\n  summary: {s.summary}"
-            )
-            lines += [f"  point ({p.at:.0f}s): {p.text}" for p in s.key_points]
-            lines += [f"  claim ({c.at:.0f}s, {c.kind}): {c.text}" for c in s.claims]
-        lines.append("</videos>")
         req = LlmRequest(
             system=env().get_template("wiki_system.md.j2").render(),
-            user="\n".join(lines),
+            user=synthesis_user_prompt(name, members),
             purpose="wiki",
             max_tokens=2500,
         )

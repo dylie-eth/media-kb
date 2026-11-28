@@ -1,4 +1,4 @@
-"""One config file (mkb.toml) + MKB_* env, via pydantic-settings. Secrets live only in `Secrets`
+"""mkb.toml + optional gitignored mkb.local.toml + MKB_* env. Secrets live only in `Secrets`
 (env + .env), so Settings stays secret-free and printable (`mkb config show`)."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pydantic_settings import (
 
 from mkb.errors import ConfigError, PolicyError
 from mkb.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
-from mkb.types import KbName, LlmRole, LlmTarget, SttBackend, VisionTarget
+from mkb.types import KbName, LlmRole, LlmTarget, SttBackend, VisionTarget, WikiTarget
 
 
 class Section(BaseModel):
@@ -60,13 +60,13 @@ class RateLimitCfg(Section):
 class LlmCfg(Section):
     vision: VisionTarget = "local"  # frames never leave the Mac by default; "external" = runner fill
     summary: LlmTarget = "openrouter"  # Haiku 5.5 via OpenRouter ZDR; "local" is the offline switch
-    wiki: LlmTarget = "openrouter"
+    wiki: WikiTarget = "openrouter"  # "external" = runner fill of topic overviews
     local_model: str = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
     openrouter_model: str = "anthropic/claude-haiku-5.5"
     summarize: bool = False  # true: call the summary LLM during process; else leave a summary gap
     max_usd_per_run: float = Field(default=5.0, ge=0)
 
-    def target(self, role: LlmRole) -> LlmTarget | VisionTarget:
+    def target(self, role: LlmRole) -> LlmTarget | VisionTarget | WikiTarget:
         if role == "vision":
             return self.vision
         return self.summary if role == "summary" else self.wiki
@@ -130,8 +130,13 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        # precedence: CLI/init > MKB_* env > mkb.toml. No .env here: it holds secrets only.
-        return (init_settings, env_settings, TomlConfigSettingsSource(settings_cls, toml_file=cls.toml_path))
+        # precedence: CLI/init > MKB_* env > mkb.local.toml > mkb.toml. No .env here: secrets only.
+        sources: list[PydanticBaseSettingsSource] = [init_settings, env_settings]
+        local = cls.toml_path.with_name("mkb.local.toml")
+        if local.is_file():
+            sources.append(TomlConfigSettingsSource(settings_cls, toml_file=local))
+        sources.append(TomlConfigSettingsSource(settings_cls, toml_file=cls.toml_path))
+        return tuple(sources)
 
     def kb(self, name: str) -> KBCfg:
         try:
@@ -189,7 +194,7 @@ def _expand(settings: Settings) -> Settings:
 
 
 def load_settings(path: Path = Path("mkb.toml"), **overrides: Any) -> Settings:
-    """Parse mkb.toml + env into Settings. Any validation problem becomes one ConfigError naming the key."""
+    """Parse mkb.toml, optional mkb.local.toml, and env. Validation problems become one ConfigError."""
     if not path.exists() and path != Path("mkb.toml"):
         raise ConfigError(f"config file not found: {path}")
     Settings.toml_path = path

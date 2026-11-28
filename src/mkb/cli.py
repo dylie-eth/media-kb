@@ -20,6 +20,7 @@ from mkb.config import Secrets, Settings, load_secrets, load_settings
 from mkb.errors import MkbError
 from mkb.fill import pending as fill_pending
 from mkb.fill import put as fill_put
+from mkb.fill import put_wiki as fill_put_wiki
 from mkb.kb.validate import validate_bundle
 from mkb.models import (
     FrameObservations,
@@ -386,7 +387,9 @@ def sql(
 @fill_app.command("pending")
 def fill_pending_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
-    stage: Annotated[Literal["visual", "summary"], typer.Option("--stage", help="visual then summary.")],
+    stage: Annotated[
+        Literal["visual", "summary", "wiki"], typer.Option("--stage", help="visual, summary, wiki.")
+    ],
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """List notes with a visual or summary gap, with prompts and the matching schema."""
@@ -398,6 +401,9 @@ def fill_pending_cmd(
     items = payload["items"]
     out.print(f"{len(items)} pending {stage} in {kb}")
     for it in items:
+        if stage == "wiki":
+            out.print(f"  {it['slug']}  {it['note_path']}  {len(it['member_ids'])} videos")
+            continue
         extra = f"  {len(it['frames'])} frames" if stage == "visual" else ""
         out.print(f"  {it['video_id']}  {it['note_path']}{extra}")
 
@@ -405,12 +411,17 @@ def fill_pending_cmd(
 @fill_app.command("put")
 def fill_put_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from mkb.toml [kbs.<name>].")],
-    stage: Annotated[Literal["visual", "summary"], typer.Option("--stage", help="visual then summary.")],
-    video_id: Annotated[str, typer.Argument(help="TikTok video id.")],
+    stage: Annotated[
+        Literal["visual", "summary", "wiki"], typer.Option("--stage", help="visual, summary, wiki.")
+    ],
+    video_id: Annotated[str, typer.Argument(help="TikTok video id, or topic slug for --stage wiki.")],
     src: Annotated[Path, typer.Argument(help="JSON file matching the stage schema.")],
 ) -> None:
-    """Validate and write through the same renderer as the LLM path. Visuals first, then summaries."""
+    """Validate and write through the same renderer as the LLM path. Visuals, summaries, then wiki."""
     settings, secrets = _load()
+    if stage == "wiki":
+        out.print(f"wrote {fill_put_wiki(kb, settings, secrets, video_id, src.read_text())}")
+        return
     rec = fill_put(kb, settings, secrets, stage, video_id, src.read_text())
     out.print(f"wrote {rec.note_relpath()}")
 
@@ -487,7 +498,7 @@ def mcp() -> None:
 
 INIT_TOML = """\
 # mkb.toml: every key has a default; env vars override (MKB_LLM__SUMMARY=local).
-# Secrets go in .env (MKB_OPENROUTER_API_KEY), never here.
+# Machine overrides go in gitignored mkb.local.toml. Secrets go in .env, never here.
 
 [privacy]
 local_only = false
@@ -499,7 +510,7 @@ local_only = false
 [llm]
 vision    = "local"         # "local" | "openrouter" | "external" (runner fill)
 summary   = "openrouter"
-wiki      = "openrouter"
+wiki      = "openrouter"       # "local" | "openrouter" | "external" (runner fill)
 # summarize = false         # true: call the summary LLM during process
 
 [kbs.{kb}]

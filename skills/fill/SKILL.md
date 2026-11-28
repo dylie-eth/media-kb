@@ -1,6 +1,6 @@
-# Fill a visual or summary gap
+# Fill a visual, summary, or wiki gap
 
-Use this when `llm.vision = "external"` and/or `llm.summarize = false`. Visuals first, then summaries. `mkb fill pending --stage summary` omits items that still have a visual gap.
+The collection playbook (setup, enrichment, wiki, safety) is `skills/run/SKILL.md`. This skill is the payload contract. Visuals first, then summaries, then wiki. `mkb fill pending --stage summary` omits items that still have a visual gap.
 
 ## Visuals
 
@@ -29,6 +29,13 @@ mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON. The user prompt includes the timeline, so per-slide visuals are already in context.
+Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links in `resources` (`url`, `note`) and in the prose. Quotes must be verbatim speech.
 
-After a batch, the runner should run `mkb wiki <kb>` and `mkb index <kb>`.
+## Wiki
+
+```bash
+mkb fill pending --kb <kb> --stage wiki --json
+mkb fill put --kb <kb> --stage wiki <topic-slug> <file.json>
+```
+
+`schema` is `Synthesis`. After a batch, run `mkb wiki <kb>` and `mkb index <kb>` (see `skills/run/SKILL.md`).

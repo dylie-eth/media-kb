@@ -126,6 +126,14 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
             ),
         )
     )
+    wiki = settings.llm.wiki
+    out.append(
+        ProviderStatus(
+            "wiki",
+            True,
+            f"{wiki}" + (" — see mkb fill pending --stage wiki" if wiki == "external" else ""),
+        )
+    )
     hosted = [
         r
         for r in ("vision", "wiki") + (("summary",) if settings.llm.summarize else ())

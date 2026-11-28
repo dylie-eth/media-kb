@@ -7,7 +7,7 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 1. **Keep media, never commit it.** Videos live at `kbs/<kb>/media/<handle>/<id>.<ext>` (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks committed media; `mkb validate` allows media only under `media/`.
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
 3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
-4. **One config file:** `mkb.toml`. Defaults live in `config.py`. Env overrides use `MKB_<SECTION>__<KEY>`. Secrets only in `.env`.
+4. **One committed config file:** `mkb.toml`. Defaults live in `config.py`. Env overrides use `MKB_<SECTION>__<KEY>`. Machine overrides go in gitignored `mkb.local.toml`. Secrets only in `.env`.
 5. **Local or zero-data-retention only.** `privacy.local_only = true` blocks hosted calls. OpenRouter requests always set `provider.zdr = true`. The hosted model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
 6. **Be polite to TikTok.** Never lower pacing defaults. Never download from a datacenter or office network. Never use the main account's cookies.
 
@@ -37,8 +37,8 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 ## Commands
 
 - Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
-- Build: `mkb run <kb>` (collect → process → wiki → index). On the VM, follow `docs/runner.md`.
-- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `fill pending` / `fill put` (`--stage visual|summary`)
+- Build: `mkb run <kb>` (collect → process → wiki → index). On the VM, follow `skills/run/SKILL.md` and `docs/runner.md`.
+- Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `render` · `fill pending` / `fill put` (`--stage visual|summary|wiki`)
 - Before committing: `uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest`
 
 ## Do and don't
@@ -47,6 +47,6 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 - Answer questions with the `media-kb-ask` skill. Say when the KB does not cover something.
 - Commits: `kb(<kb>): …` for data, `feat|fix|refactor|docs(mkb): …` for code. Never commit `state/`, `tmp/`, `.qmd/`, `.env`, cookies, media, or `model-cache/`.
 - Don't hand-edit video notes, sidecars, or `manifest.jsonl`.
-- Don't add DuckDB, a vector DB, a queue server, a second config file, or a GPL Python dependency (gallery-dl stays a subprocess).
+- Don't add DuckDB, a vector DB, a queue server, or a GPL Python dependency (gallery-dl stays a subprocess). Do not commit `mkb.local.toml`.
 - Don't put cookies, API keys, or signed CDN URLs in logs or files.
 - Don't invent citations. A synthesis may only cite member videos.

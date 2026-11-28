@@ -113,6 +113,7 @@ def frontmatter(rec: VideoRecord) -> dict[str, Any]:
             "kind": m.kind,
             "duration_s": m.duration_s,
             "language": rec.transcript.language,
+            "caption": m.caption or None,
             "hashtags": list(m.hashtags),
             "music": m.music_title,
             "stats": m.stats.model_dump(mode="json"),

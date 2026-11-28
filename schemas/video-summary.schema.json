@@ -117,6 +117,27 @@
       ],
       "title": "Quote",
       "type": "object"
+    },
+    "Resource": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "description": "One line on what it is, as found (never invented).",
+          "title": "Note",
+          "type": "string"
+        },
+        "url": {
+          "description": "Public http(s) URL (spreadsheet, store, Beacons, Linktree, etc.).",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "note"
+      ],
+      "title": "Resource",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -171,6 +192,15 @@
         "$ref": "#/$defs/Quote"
       },
       "title": "Quotes",
+      "type": "array"
+    },
+    "resources": {
+      "default": [],
+      "description": "Creator links or lists found during enrichment (spreadsheets, stores). Empty if none.",
+      "items": {
+        "$ref": "#/$defs/Resource"
+      },
+      "title": "Resources",
       "type": "array"
     },
     "summary": {

@@ -1,5 +1,6 @@
-# mkb.toml: the one config file. Every key has a default in src/mkb/config.py and can be
+# mkb.toml: the committed config. Every key has a default in src/mkb/config.py and can be
 # overridden with env vars, e.g. MKB_LLM__SUMMARY=local or MKB_RATELIMIT__MAX_DOWNLOADS_PER_RUN=50.
+# Machine overrides (STT, vision=external, extra KBs) go in gitignored mkb.local.toml.
 # Secrets live in .env (MKB_OPENROUTER_API_KEY), never here.
 
 [privacy]

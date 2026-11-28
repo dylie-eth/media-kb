@@ -1,7 +1,9 @@
-"""Pending / put for external fill (visuals, then summaries). Same models and renderer as the LLM path."""
+"""Pending / put for external fill (visuals, summaries, wiki). Same models and renderer as the LLM path."""
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Any, Literal
 
 from mkb.config import Secrets, Settings
@@ -10,37 +12,91 @@ from mkb.extract.prompts import env
 from mkb.fsutil import sha256_file
 from mkb.kb.manifest import read_records
 from mkb.kb.render import render_manifest, render_note, render_sidecar, timeline_of
+from mkb.kb.wiki import (
+    CheckedSynthesis,
+    MkbCompiler,
+    needs_wiki,
+    synthesis_user_prompt,
+    topic_groups,
+    topic_inputs_sha,
+)
 from mkb.kb.write import KbWriter
-from mkb.models import FrameObs, FrameObservations, ManifestRow, ToolInfo, VideoRecord, VideoSummary
+from mkb.models import (
+    FrameObs,
+    FrameObservations,
+    ManifestRow,
+    Synthesis,
+    ToolInfo,
+    VideoRecord,
+    VideoSummary,
+)
 from mkb.paths import MediaStore, find_sidecar
 from mkb.state import StateStore
 from mkb.states import Status
 from mkb.types import Gap, utcnow
 
-type Stage = Literal["visual", "summary"]
+type Stage = Literal["visual", "summary", "wiki"]
+
+_ENRICHMENT = re.compile(r"<!-- mkb:enrichment -->(.*?)<!-- /mkb:enrichment -->", re.DOTALL)
+
+
+def creator_enrichment(kb_dir: Path, slug: str) -> str:
+    """Cached agent notes from the creator wiki page, if a preserved enrichment region exists."""
+    path = kb_dir / "wiki" / "creators" / f"{slug}.md"
+    if not path.is_file():
+        return ""
+    m = _ENRICHMENT.search(path.read_text())
+    return m.group(1).strip() if m else ""
 
 
 def _system(stage: Stage) -> str:
-    name = "observe_system.md.j2" if stage == "visual" else "summary_system.md.j2"
+    name = {
+        "visual": "observe_system.md.j2",
+        "summary": "summary_system.md.j2",
+        "wiki": "wiki_system.md.j2",
+    }[stage]
     return env().get_template(name).render()
 
 
-def _user(stage: Stage, rec: VideoRecord) -> str:
+def _user(stage: Literal["visual", "summary"], rec: VideoRecord, *, enrichment: str = "") -> str:
     if stage == "visual":
         return env().get_template("observe_user.md.j2").render(meta=rec.meta, frames=rec.frames)
     return (
         env()
         .get_template("summary_user.md.j2")
-        .render(meta=rec.meta, transcript=rec.transcript, timeline=timeline_of(rec))
+        .render(meta=rec.meta, transcript=rec.transcript, timeline=timeline_of(rec), enrichment=enrichment)
     )
 
 
 def _schema(stage: Stage) -> dict[str, Any]:
-    model = FrameObservations if stage == "visual" else VideoSummary
+    model = {"visual": FrameObservations, "summary": VideoSummary, "wiki": Synthesis}[stage]
     return model.model_json_schema()
 
 
+def _pending_wiki(kb: str, settings: Settings) -> dict[str, Any]:
+    kb_dir = settings.kb_dir(kb)
+    grouped = topic_groups(read_records(kb_dir))
+    items: list[dict[str, Any]] = []
+    for slug, (name, members) in grouped.items():
+        inputs = topic_inputs_sha(members)
+        rel = f"wiki/topics/{slug}.md"
+        if not needs_wiki(kb_dir / rel, inputs):
+            continue
+        items.append(
+            {
+                "slug": slug,
+                "name": name,
+                "note_path": rel,
+                "member_ids": [r.attribution.video_id for r in members],
+                "user": synthesis_user_prompt(name, members),
+            }
+        )
+    return {"stage": "wiki", "system": _system("wiki"), "schema": _schema("wiki"), "items": items}
+
+
 def pending(kb: str, settings: Settings, stage: Stage) -> dict[str, Any]:
+    if stage == "wiki":
+        return _pending_wiki(kb, settings)
     recs = read_records(settings.kb_dir(kb))
     if stage == "visual":
         recs = [r for r in recs if Gap.VISUAL in r.gaps()]
@@ -48,15 +104,20 @@ def pending(kb: str, settings: Settings, stage: Stage) -> dict[str, Any]:
         # visuals first: a summary prompt is incomplete until observations are in the timeline
         recs = [r for r in recs if Gap.SUMMARY in r.gaps() and Gap.VISUAL not in r.gaps()]
     store = MediaStore(settings.kb_dir(kb))
+    kb_dir = settings.kb_dir(kb)
     items: list[dict[str, Any]] = []
     for r in recs:
+        enrichment = creator_enrichment(kb_dir, r.attribution.creator.slug) if stage == "summary" else ""
         item: dict[str, Any] = {
             "key": r.key,
             "video_id": r.attribution.video_id,
             "note_path": r.note_relpath(),
             "sidecar_path": r.sidecar_relpath(),
-            "user": _user(stage, r),
+            "creator_profile_url": r.attribution.creator.profile_url,
+            "user": _user(stage, r, enrichment=enrichment),
         }
+        if enrichment:
+            item["creator_enrichment"] = enrichment
         if stage == "visual":
             files = store.find_frames(r.attribution.video_id)
             jpegs = sorted(files.glob("*.jpg")) if files else []
@@ -132,6 +193,20 @@ def _write(kb: str, settings: Settings, rec: VideoRecord) -> VideoRecord:
     finally:
         store.close()
     return rec
+
+
+def put_wiki(kb: str, settings: Settings, secrets: Secrets, slug: str, raw: str) -> str:
+    kb_dir = settings.kb_dir(kb)
+    grouped = topic_groups(read_records(kb_dir))
+    if slug not in grouped:
+        raise ConfigError(f"no wiki topic {slug!r} in {kb}")
+    name, members = grouped[slug]
+    members_ids = {r.attribution.video_id for r in members}
+    synthesis = CheckedSynthesis.model_validate_json(raw, context={"members": members_ids})
+    compiler = MkbCompiler(settings, secrets)
+    change = compiler.write_synthesis(kb_dir, slug, name, members, synthesis, synthesized_by="fill-put")
+    KbWriter(kb_dir, utcnow()).apply([change])
+    return change.path
 
 
 def put(kb: str, settings: Settings, secrets: Secrets, stage: Stage, video_id: str, raw: str) -> VideoRecord:

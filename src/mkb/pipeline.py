@@ -845,6 +845,8 @@ def _needs_local_server(settings: Settings, providers: Providers) -> bool:
 
 def _llm_ok(settings: Settings, secrets: Secrets, providers: Providers) -> bool:
     """Wiki synthesis is optional: skip it (deterministic pages still compile) when its LLM is unusable."""
+    if settings.llm.wiki == "external":
+        return False
     try:
         providers.llm("wiki")
         return True
@@ -945,7 +947,7 @@ def rebuild_state(kb: str, settings: Settings) -> int:
 def refresh_stats(
     kb: str, settings: Settings, secrets: Secrets, overrides: Mapping[tuple[Kind, str], str] | None = None
 ) -> int:
-    """`mkb refresh-stats`: re-list sources (metadata only, no downloads) and update counts in notes."""
+    """`mkb refresh-stats`: re-list sources (no downloads). Updates counts and missing captions."""
     providers = Providers(settings, secrets, overrides)
     fresh: dict[str, Any] = {}
     current: dict[str, str] = {}
@@ -954,7 +956,7 @@ def refresh_stats(
         while True:
             page = providers.collector(COLLECTOR_FOR[src.kind]).discover(kb, src, cursor)
             for d in page.items:
-                fresh[d.key] = d.stats
+                fresh[d.key] = d
                 if d.creator and d.creator.platform_user_id and d.creator.handle:
                     current[d.creator.platform_user_id] = d.creator.handle
             if (cursor := page.next_cursor) is None:
@@ -963,13 +965,22 @@ def refresh_stats(
     renamed = set(relocate_by_uid(kb_dir, current))
     changes: list[FileChange] = []
     for rec in read_records(kb_dir):
-        stats = fresh.get(rec.key)
+        found = fresh.get(rec.key)
+        stats = found.stats if found is not None else None
         c = rec.attribution.creator
         handle = current.get(c.platform_user_id or "")
         new_creator = c.model_copy(update={"handle": handle}) if handle and handle != c.handle else c
+        if found is not None and found.creator and (found.creator.bio or found.creator.bio_link):
+            extras = (("bio", found.creator.bio), ("bio_link", found.creator.bio_link))
+            upd = {k: v for k, v in extras if v and getattr(new_creator, k) is None}
+            if upd:
+                new_creator = new_creator.model_copy(update=upd)
         new_meta = rec.meta
         if stats is not None and stats != rec.meta.stats:
             new_meta = rec.meta.model_copy(update={"stats": stats})
+        if found is not None and found.caption and not rec.meta.caption:
+            tags = found.hashtags or rec.meta.hashtags
+            new_meta = new_meta.model_copy(update={"caption": found.caption, "hashtags": tags})
         if new_creator is c and new_meta is rec.meta and rec.attribution.video_id not in renamed:
             continue
         attr = rec.attribution.model_copy(update={"creator": new_creator})

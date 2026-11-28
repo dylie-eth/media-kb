@@ -7,8 +7,14 @@ kind: {{ meta.kind }}
 caption: {{ meta.caption | tojson }}
 hashtags: {{ meta.hashtags | join(", ") or "none" }}
 music: {{ meta.music_title or "none" }}
+profile: {{ meta.creator.profile_url }}
 speech: {{ transcript.source }}{% if transcript.language %}, {{ transcript.language }}{% endif %}
 </video>
+{% if enrichment|default('') %}
+<creator_links>
+{{ enrichment }}
+</creator_links>
+{% endif %}
 
 <timeline>
 {% for e in timeline.events -%}

@@ -117,9 +117,9 @@ def test_local_only_forbids_hosted_targets(tmp_path: Path) -> None:
     )
     assert ok.llm.summary == "openrouter" and not ok.llm.summarize
     ext = load_settings(
-        _toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nvision = "external"\nwiki = "local"\n' + KB)
+        _toml(tmp_path, '[privacy]\nlocal_only = true\n[llm]\nvision = "external"\nwiki = "external"\n' + KB)
     )
-    assert ext.llm.vision == "external"
+    assert ext.llm.vision == "external" and ext.llm.wiki == "external"
 
 
 def test_liked_and_saved_sources_need_cookies(tmp_path: Path) -> None:
@@ -306,3 +306,45 @@ def test_filter_segments_marks_boilerplate_and_low_logprob() -> None:
         3.0,
     )
     assert [s.dropped for s in segs] == ["boilerplate", None, "low_logprob"]
+
+
+def test_local_toml_overrides_committed_file(tmp_path: Path) -> None:
+    p = _toml(tmp_path, '[llm]\nvision = "local"\nwiki = "openrouter"\n' + KB)
+    (tmp_path / "mkb.local.toml").write_text('[llm]\nvision = "external"\n')
+    s = load_settings(p)
+    assert s.llm.vision == "external" and s.llm.wiki == "openrouter"
+
+
+def test_ytdlp_and_gallerydl_capture_caption_and_bio() -> None:
+    from datetime import UTC, datetime
+
+    from mkb.models import CollectionRef, Discovered
+
+    ref = CollectionRef(kb="kb", source_id="col", source_kind="collection", discovered_via="test")
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    d = Discovered.from_ytdlp_entry(
+        {
+            "id": "7430000000000000001",
+            "webpage_url": "https://www.tiktok.com/@fit/video/7430000000000000001",
+            "uploader": "fit",
+            "description": "Buy the sheet #haul",
+            "signature": "finds daily",
+            "bio_link": "https://beacons.ai/fit",
+        },
+        ref,
+        now,
+    )
+    assert d.caption and "Buy the sheet" in d.caption
+    assert d.creator is not None and d.creator.profile_url == "https://www.tiktok.com/@fit"
+    assert d.creator.bio == "finds daily" and d.creator.bio_link == "https://beacons.ai/fit"
+    g = Discovered.from_gallerydl(
+        {
+            "id": "7430000000000000001",
+            "desc": "carousel caption",
+            "author": {"uniqueId": "fit", "signature": "x", "bioLink": {"link": "https://linktr.ee/fit"}},
+        },
+        ref,
+        now,
+    )
+    assert g.caption == "carousel caption" and g.creator is not None
+    assert g.creator.bio == "x" and g.creator.bio_link == "https://linktr.ee/fit"
