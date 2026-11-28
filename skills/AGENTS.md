@@ -3,7 +3,8 @@
 These skills are the agent interface for ask, ingest, and wiki work. Keep each `SKILL.md` short and command-accurate.
 
 - Point at real commands and real paths (`kbs/<kb>/notes/`, `wiki/syntheses/`). Do not restate the root principles.
-- Ingest runs downloads only on Dylan's Mac (home IP). On a server or this box, only index, query, or render.
+- Collect and fill follow `skills/run/SKILL.md`. Cap the first run, use collector-account cookies only, and stop on a rate limit or block.
+- One KB per topic or collection. The run skill has the checklist for adding one.
 - Ask: search, then read full notes, then SQL for counts. Cite `@creator, YYYY-MM-DD, m:ss`. Say what the KB does not cover.
 - Do not push a `kb(<kb>):` commit without Dylan's go-ahead.
 

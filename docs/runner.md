@@ -36,7 +36,7 @@ KBs live at `/workspace/media-kb/kbs`. Media under `kbs/<kb>/media/` is gitignor
 ## Run
 
 ```bash
-uv run mkb init my-kb         # then edit [kbs.my-kb] sources in mkb.toml
+uv run mkb init my-kb         # then add [kbs.my-kb] in mkb.local.toml; checklist in skills/run/SKILL.md
 uv run mkb run my-kb --limit 10
 uv run mkb search "creatine dose" --kb my-kb
 ```

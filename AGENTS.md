@@ -13,15 +13,25 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 
 The tree is about 5,000 lines of Python. That size is accepted. Prefer deleting or narrowing a module over growing it without a reason.
 
-## Engineering principles
+## How to run
 
-We use the **pstack** plugin (README, "Agents and skills"). Apply its principles by name. The ones that matter most here:
+Follow the playbook in [`skills/run/SKILL.md`](skills/run/SKILL.md). It covers setup, collect, visual fill, summary fill, wiki fill, creator enrichment, and index.
 
-- **Model the domain / type-system discipline:** six statuses and a transition table (`states.py`); parse external JSON at the boundary.
-- **Boundary discipline:** validate at CLI, config, network, and model-output edges. Inside, trust the types.
-- **Make operations idempotent:** every command converges when re-run or resumed. A no-op `mkb run` must produce zero diff under `kbs/`.
-- **Laziness protocol / subtract before you add:** prefer a library or deleting code over a new layer.
-- **Prove it works / test behavior, not implementation:** run the real command and read the real files.
+One knowledgebase per topic or collection. Each bundle is `kbs/<name>/`, with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in `mkb.toml` or, on this box, gitignored `mkb.local.toml`. The queue is `state/mkb.db`, keyed by KB name. qmd has one collection per KB in `.qmd/`. Add a source to an existing KB when the items belong with that topic. Create a new KB when the topic is distinct. Run one KB at a time. `state/mkb.lock` allows only one `mkb` process. The run skill has the checklist for adding a collection.
+
+## Use pstack skills
+
+Load these from the pstack plugin when the work matches. The README has the install command.
+
+- `technical-writing`: when you edit docs, skills, or AGENTS.md. Use short sentences, real command names, and one mode per page.
+- `unslop`: after you write prose in this repo, cut AI filler and hedge words.
+- `principle-laziness-protocol`: prefer a library or a deletion over a new layer.
+- `principle-subtract-before-you-add`: remove dead code and stub references before you add anything.
+- `principle-prove-it-works`: after a change, run the real command and read the real files.
+- `principle-boundary-discipline`: validate at CLI, config, network, and model-output edges. Inside, trust the types.
+- `tdd`: only when the task asks for a failing test first.
+- `how`: before you change a subsystem, walk through how it works.
+- `why`: when you need the design rationale or the cause of a regression.
 
 ## Map
 
@@ -37,7 +47,6 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 ## Commands
 
 - Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
-- Build: `mkb run <kb>` (collect → process → wiki → index). On the VM, follow `skills/run/SKILL.md` and `docs/runner.md`.
 - Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `render` · `fill pending` / `fill put` (`--stage visual|summary|wiki`)
 - Before committing: `uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest`
 

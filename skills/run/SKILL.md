@@ -4,6 +4,38 @@ Playbook for collecting TikTok items into a KB and filling visuals, creator link
 
 Work in batches of 3–5. Prefer `mkb.local.toml` (gitignored) for box overrides; never commit it, `kbs/**/media/`, `state/`, or cookies.
 
+## Knowledgebases
+
+One KB per topic or collection. `reps` stays its own KB. A distinct collection, such as a fitness one, gets a new KB.
+
+Each KB is the bundle at `kbs/<name>/`, with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in `mkb.toml` or gitignored `mkb.local.toml`. The run queue is `state/mkb.db`, keyed by KB name. qmd has one named collection per KB under `.qmd/`. Path details are in `docs/layout.md`.
+
+Add a source to an existing KB when the items belong with that topic and should share wiki pages and search. Create a new KB when the topic is distinct.
+
+Run and fill one KB at a time. `state/mkb.lock` allows only one `mkb` process. Pass the KB name on every command (`mkb run <kb>`, `mkb fill pending --kb <kb>`).
+
+### New collection
+
+On this box, add the KB in `mkb.local.toml`. Do not edit committed `mkb.toml` for a machine-only collection, and do not commit the local file. If the source is a `tiktok.com/t/` short link, resolve it to the canonical `/@handle/collection/Name-id` URL first.
+
+1. `uv run mkb init <kb>`. This creates `kbs/`, `state/`, and `tmp/` if needed. It leaves an existing `mkb.toml` unchanged.
+2. Add the table to `mkb.local.toml`:
+
+```toml
+[kbs.fitness]
+title       = "Fitness"
+description = "Training, programming, and related TikToks."
+
+  [[kbs.fitness.sources]]
+  id   = "fitness-collection"
+  kind = "collection"
+  url  = "https://www.tiktok.com/@handle/collection/Name-id"
+```
+
+3. `uv run mkb doctor`
+4. `uv run mkb run <kb> --limit 10` (always cap the first run)
+5. Follow the Collect, fill, and Index sections below for that KB. Then repeat for the next KB.
+
 ## Setup
 
 From the repo root:
@@ -31,7 +63,7 @@ Doctor should show the STT backend, `vision external`, `summarize off`, and wiki
 ## Collect
 
 ```bash
-uv run mkb init <kb>              # then add sources in mkb.toml or mkb.local.toml
+uv run mkb init <kb>              # then add sources in mkb.local.toml (see New collection)
 uv run mkb run <kb> --limit 10    # always cap the first run
 uv run mkb status <kb>
 ```
