@@ -1,6 +1,13 @@
 # Fill a visual, summary, or wiki gap
 
-The collection playbook (setup, enrichment, wiki, safety) is `skills/run/SKILL.md`. This skill is the payload contract. Keep fill output and put locks in `tmp/`, but not under `tmp/mkb/` (mkb wipes that tree on every run). Visuals first, then summaries, then wiki. `mkb fill pending --stage summary` omits items that still have a visual gap.
+The collection playbook is `skills/run/SKILL.md`. This skill is the payload contract.
+
+- Keep fill output and put locks in `tmp/`, but not under `tmp/mkb/` (mkb wipes that tree on every run).
+- Fill visual, then summary, on each item as soon as it is ready; collection may still be running.
+- `mkb fill pending --stage summary` omits items that still have a visual gap. Wiki comes after a batch.
+- Validate each put against this payload's `schema` before writing.
+- After a batch, confirm `mkb fill pending` is 0. Concurrent puts can clobber each other; serialize them with the flock in the run skill.
+
 
 ## Visuals
 
@@ -22,14 +29,14 @@ A photo post is the same path: each slide is a frame, `t` is the slide index.
 
 ## Summaries
 
-After visuals are in:
+After visuals for that item:
 
 ```bash
 mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return `tags` for each group that applies. Add a tag the collections missed, correct a wrong one, and keep the seed when it fits. Do not invent a tag that is not in the vocabulary; note the gap so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links in `resources` (`url`, `note`) and in the prose. Quotes must be verbatim speech.
+Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON, and check verbatim quotes against the timeline before put. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return every tag that genuinely applies, and none outside the vocabulary. Add a tag the collections missed, correct a wrong one, and keep the seed when it fits. Do not invent a tag. Log a missing tag as `video_id` plus the suggestion so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links from the enrichment cache in `resources` (`url`, `note`) and in the prose.
 
 ## Wiki
 

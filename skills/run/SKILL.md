@@ -2,7 +2,7 @@
 
 Playbook for collecting TikTok items into a KB and filling visuals, creator links, summaries, and wiki overviews. Payload schemas and templates live in `skills/fill/SKILL.md`. Do not invent media, transcripts, links, or claims.
 
-Work in batches of 3 to 5. Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
+Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
 
 ## Knowledgebases
 
@@ -12,7 +12,7 @@ Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo)
 
 Add a source to an existing KB when the items belong with that topic and should share wiki pages and search. Create a new KB when the topic is distinct.
 
-Run and fill one KB at a time. `state/mkb.lock` allows only one `mkb` process. Pass the KB name on every command (`mkb run <kb>`, `mkb fill pending --kb <kb>`).
+Run one KB at a time. `state/mkb.lock` allows only one `mkb run` (and other commands that take that lock, such as `mkb wiki`). Pass the KB name on every command. Fill an item as soon as it is ready, even while the run is still downloading others; see Overlap collect and fill.
 
 ### New collection
 
@@ -31,12 +31,7 @@ description = "Training, programming, and related TikToks."
   url  = "https://www.tiktok.com/@handle/collection/Name-id"
 ```
 
-Tags (see "Tags" in the README):
-
-- The vocabulary is not fixed. Before the first summary fill, draft a starter from the collection names plus a sample of captions and hashtags. A few groups, each with a solid set of broad, reusable tags. Prefer those over a narrow one-off.
-- Seed each source with the tags that apply to every item in it (`tags = [...]` on the source). The summary step adds and corrects per video.
-- While filling, watch for a video that needs a tag the vocabulary lacks. Do not invent one. Note the gap, then grow `[kbs.<kb>.tags]`, run `mkb wiki <kb>`, and re-fill summaries only if older videos should get the new tag.
-
+Tags (see "Tags" in the README): set up the vocabulary before the first summary fill. Draft a starter from the collection names plus a sample of captions and hashtags. A few groups, each with a solid set of broad, reusable tags. Prefer those over a narrow one-off. Seed each source with the tags that apply to every item in it (`tags = [...]` on the source). The summary step adds and corrects per video.
 
 2. `mkb doctor`
 3. `mkb run <kb> --limit 10` (always cap the first run)
@@ -86,6 +81,21 @@ mkb render <kb>
 
 If a note still has no Description, the sidecar caption is missing. Re-list metadata only (`mkb refresh-stats <kb>` downloads no media) or, for one URL, `yt-dlp --skip-download -j <url>` and re-process that item. Do not re-download items whose captions are already in the sidecars.
 
+## Overlap collect and fill
+
+Do not wait for the whole run to finish. As soon as an item has frames (and, for summaries, no visual gap), fill visual, then summary, for that item. Collection may still be downloading others.
+
+On a large KB (hundreds of videos):
+
+- Shard pending items across N workers with `int(video_id) % N`.
+- Each worker writes to a private output dir under `tmp/` (not under `tmp/mkb/`).
+- Serialize every `mkb fill put` with one flock (for example `tmp/<kb>-put.lock`).
+- When `ratelimit.max_downloads_per_run` stops a run, exactly one worker restarts `mkb run`. The others wait, then loop.
+
+If the host may suspend when a turn goes idle, stay in a long foreground wait (a blocking flock or a long-running `mkb` command). Do not background a sleep and end the turn.
+
+Validate each put against the payload schema (and verbatim quotes for summaries) before you release the flock. After the batch, run `mkb fill pending` again and confirm it is 0: concurrent puts can clobber each other.
+
 ## Visual fill
 
 ```bash
@@ -98,7 +108,7 @@ Details: `skills/fill/SKILL.md`. Photo posts use each image as a frame (`t` is t
 
 ## Creator enrichment
 
-Do this once per creator in the batch, then reuse it. Skip a creator who already has a filled `<!-- mkb:enrichment -->` region on `wiki/creators/<slug>.md`.
+Do this once per creator, into a cache file under `tmp/` (not under `tmp/mkb/`). Skip a creator who is already in the cache or who already has a filled `<!-- mkb:enrichment -->` region. Pull summary `resources` from the cache; do not wait to write the wiki page.
 
 Fetch with `curl_cffi` (`impersonate="chrome131"`). It is already in the repo venv through `yt-dlp[default,curl-cffi]`. Sidecar metadata and oEmbed do not include bio fields, so do not rely on them.
 
@@ -107,8 +117,8 @@ Steps:
 1. Dedup handles in the current visual or summary batch.
 2. GET `https://www.tiktok.com/@<handle>`. Parse the script `__UNIVERSAL_DATA_FOR_REHYDRATION__`, then `__DEFAULT_SCOPE__["webapp.user-detail"].userInfo.user`. Read `.signature` for the bio and `.bioLink.link` for the bio link.
 3. If the bio link is a Beacons page, read JSON-LD and HTML hrefs for sheets, codes, and Discord. If a Linktree URL redirects to `linktr.ee/.../status/blocked`, skip it: the account was removed. Stay on public pages. Skip login walls, DMs, and gated files.
-4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, record the URL and a one-line note. Never invent a sheet, a code, or a count.
-5. Record the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
+4. Capture only what is actually there: spreadsheets, discount codes, seller lists, store links. For each, record the URL and a one-line note in the cache. Never invent a sheet, a code, or a count.
+5. After a run, when `state/mkb.lock` is free, write the list on `wiki/creators/<slug>.md` in a region **outside** `<!-- mkb:auto -->` so `mkb wiki` keeps it:
 
 ```html
 <!-- mkb:enrichment -->
@@ -117,24 +127,30 @@ Steps:
 <!-- /mkb:enrichment -->
 ```
 
-If the profile or bio link has nothing useful, write a short "no public links found" region so you do not repeat the work. Light read only. Do not scrape the whole site or follow every ad.
+If the profile or bio link has nothing useful, record that in the cache (and in the wiki region after the run) so you do not repeat the work. Light read only. Do not scrape the whole site or follow every ad.
 
 On a captcha or block, record it and move on. Do not use a proxy, a VPN, or account cookies. If `curl_cffi` itself stops working, Browser Use in a throwaway headed Chrome is a last resort, not the box's default Chrome.
 
 ## Summary fill
 
-After visuals (and after enrichment for that creator):
+After visuals for that item (and after that creator is in the enrichment cache). Do not wait for the rest of the run.
 
 ```bash
 mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-The payload includes the caption, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`).
+The payload includes the caption, the profile URL, and any cached enrichment text. Follow `system` / `user` / `schema` (`VideoSummary`). Validate the JSON against the schema before put. Quotes must be verbatim speech.
 
-Tags: when the KB has a vocabulary, the prompt lists it and the tags the item's collections seeded, and `schema` limits `tags` to it. Always return `tags` from that vocabulary: keep the seeds that fit, add what they missed, drop what is wrong. A video saved under Recipes can still be breakfast. Do not invent a tag that is not in the vocabulary; note the gap and grow the vocabulary first (edit `[kbs.<kb>.tags]`, `mkb wiki <kb>`, re-fill only videos that should get the new tag). After tags are first added to an already-collected KB, run `mkb wiki <kb>` and `mkb index <kb>`. No recollect.
+Tags, when the KB has a vocabulary:
 
-Fold relevant creator resources into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
+- The prompt lists the vocabulary and the source seeds; `schema` limits `tags` to it.
+- Return every tag that genuinely applies, and none outside the vocabulary. Keep the seeds that fit, add what they missed, drop what is wrong. Do not invent a tag.
+- Log a missing tag as `video_id` plus the suggested tag, then grow `[kbs.<kb>.tags]`, run `mkb wiki <kb>`, and re-fill only videos that should get the new tag.
+- After tags are first added to an already-collected KB, run `mkb wiki <kb>` and `mkb index <kb>`. No recollect.
+
+
+Fold relevant creator resources from the enrichment cache into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 
 ## Wiki fill
 
@@ -151,6 +167,8 @@ mkb fill put --kb <kb> --stage wiki <topic-slug> <file.json>
 ```bash
 mkb index <kb>
 mkb status <kb>
+mkb fill pending --kb <kb> --stage visual --json
+mkb fill pending --kb <kb> --stage summary --json
 ```
 
-Report how many items are done, which stages are still pending, and any enrichments you recorded. Stop on a block or a missing cookie; do not retry in a loop.
+Re-check that pending is 0 for visual and summary. Concurrent puts can clobber each other. Report how many items are done, any remaining gaps, logged tag suggestions, and enrichments you recorded. Stop on a block or a missing cookie; do not retry in a loop.
