@@ -24,7 +24,7 @@ class ErrorClass(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ErrorPolicy:
-    retry_in_stage: bool  # tenacity retries inside the stage call
+    retry_in_stage: bool  # retried by mkb.net during the external call
     item_retry: bool  # the item goes to `retry` with backoff (else terminal)
     trips_breaker: bool
     gone: bool  # terminal status is GONE (else DEAD when not retryable)
@@ -32,12 +32,12 @@ class ErrorPolicy:
 
 
 POLICY: Final[Mapping[ErrorClass, ErrorPolicy]] = {
-    ErrorClass.RATE_LIMITED: ErrorPolicy(False, True, True, False),
+    ErrorClass.RATE_LIMITED: ErrorPolicy(True, True, True, False),  # in-stage: backoff + Retry-After
     ErrorClass.BLOCKED: ErrorPolicy(False, True, True, False),
     ErrorClass.UNAVAILABLE: ErrorPolicy(False, False, False, True),
     ErrorClass.NETWORK: ErrorPolicy(True, True, False, False),
     ErrorClass.EXTRACTOR: ErrorPolicy(False, True, False, False),
-    ErrorClass.MODEL: ErrorPolicy(True, True, False, False),
+    ErrorClass.MODEL: ErrorPolicy(False, True, False, False),  # 4xx / local model failures are not transient
     ErrorClass.VALIDATION: ErrorPolicy(False, False, False, False, gap=Gap.VISUAL),
     ErrorClass.UNKNOWN: ErrorPolicy(False, True, False, False),
 }
@@ -87,6 +87,10 @@ class ItemError(MkbError):
 
 class RateLimited(ItemError):
     error_class = ErrorClass.RATE_LIMITED
+
+    def __init__(self, message: str, *, key: str | None = None, retry_after: float | None = None) -> None:
+        super().__init__(message, key=key)
+        self.retry_after = retry_after
 
 
 class Blocked(ItemError):

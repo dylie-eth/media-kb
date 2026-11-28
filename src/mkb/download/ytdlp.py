@@ -12,7 +12,7 @@ from mkb.config import Secrets, Settings
 from mkb.errors import ExtractorBroken, ItemError, classify
 from mkb.fsutil import Workspace
 from mkb.models import CaptionTrack, Discovered, MediaBundle, VideoMeta
-from mkb.net import ytdlp_params
+from mkb.net import call, ytdlp_params
 from mkb.paths import AUDIO_SUFFIXES
 from mkb.types import DataPolicy, Lane, utcnow
 
@@ -69,10 +69,14 @@ class YtDlpDownloader:
             "subtitle": str(ws.path / "subs.%(ext)s"),
         }
         ydl.params["paths"] = {"home": str(ws.path)}
-        try:
-            info = ydl.extract_info(str(item.url), download=True)
-        except Exception as e:
-            raise classify(e) from e
+
+        def extract() -> Any:
+            try:
+                return ydl.extract_info(str(item.url), download=True)
+            except Exception as e:
+                raise classify(e) from e
+
+        info = call(extract)
         if not info:
             raise ExtractorBroken("yt-dlp returned no info")
         info_d: dict[str, Any] = dict(info)

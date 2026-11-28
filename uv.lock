@@ -1488,7 +1488,6 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rich" },
     { name = "scenedetect" },
-    { name = "tenacity" },
     { name = "typer" },
     { name = "yt-dlp", extra = ["curl-cffi", "default"] },
 ]
@@ -1533,7 +1532,6 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.4,<7" },
     { name = "rich", specifier = ">=15,<16" },
     { name = "scenedetect", specifier = ">=0.7.3,<0.8" },
-    { name = "tenacity", specifier = ">=9.2,<10" },
     { name = "typer", specifier = ">=0.29,<1" },
     { name = "yt-dlp", extras = ["default", "curl-cffi"], specifier = ">=2026.11.23" },
 ]
@@ -2788,15 +2786,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/99/01/37beb5207de6b94d65feadb611b8b52c535d5de3f090e6775c0da5324072/syrupy-7.0.3.tar.gz", hash = "sha256:91f8b02111c3094a9a6a7eb80b6807f35a298f9d3c3d3cbf27d4e2c4c3ff8b1e", size = 123374, upload-time = "2026-11-21T16:07:03.001Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/98/e0/83f27009f6c99a6b61d99c2d311cab080f43917bdad5d0bf974edf754b70/syrupy-7.0.3-py3-none-any.whl", hash = "sha256:020b4688b46887accb7365fdef7983e6a157f1e6984d1e00571d3d40cfebce51", size = 69112, upload-time = "2026-11-21T16:07:01.582Z" },
-]
-
-[[package]]
-name = "tenacity"
-version = "9.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/82/9e/497c1c8ebe5a5b5d1d4a7511aea22c0bb1a97e3170d98abdef0e1b34265a/tenacity-9.2.1.tar.gz", hash = "sha256:a606b5c808d0cded4a359d5b9932d867ff2a6a6b64d37350260fd01bbdf83839", size = 58261, upload-time = "2026-10-07T12:13:01.633Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/26/1ff2b0721ac66a3ec5b1402b333110b352ab0a8724052ac279a7b82d40c4/tenacity-9.2.1-py3-none-any.whl", hash = "sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e", size = 32310, upload-time = "2026-10-07T12:13:00.102Z" },
 ]
 
 [[package]]

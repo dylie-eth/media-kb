@@ -9,7 +9,7 @@ from mkb.config import Secrets, Settings
 from mkb.errors import ExtractorBroken
 from mkb.fsutil import Workspace
 from mkb.models import Discovered, MediaBundle, VideoMeta
-from mkb.net import gallerydl_args
+from mkb.net import call, gallerydl_args
 from mkb.paths import AUDIO_SUFFIXES, IMAGE_SUFFIXES, VIDEO_SUFFIXES
 from mkb.proc import run
 from mkb.types import DataPolicy, Lane, utcnow
@@ -33,7 +33,8 @@ class GalleryDlDownloader:
         return item.kind == "photo" and item.local_path is None
 
     def fetch(self, item: Discovered, ws: Workspace) -> MediaBundle:
-        run(
+        call(
+            run,
             [
                 "gallery-dl",
                 *self._args,

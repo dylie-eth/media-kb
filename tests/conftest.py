@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from mkb import pipeline
+from mkb import net
 from mkb.testing.fakes import FAKE
 
 
 @pytest.fixture(autouse=True)
 def _fast_and_clean(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(pipeline, "STAGE_RETRY_WAIT", (0.0, 0.0))
+    monkeypatch.setattr(net, "MAX_WAIT_S", 0.0)
     for var in ("MKB_LLM__SUMMARY", "MKB_LLM__VISION", "MKB_LLM__WIKI", "MKB_OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     FAKE.reset()

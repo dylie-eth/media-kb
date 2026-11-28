@@ -9,13 +9,11 @@ import logging
 import random
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
-
-import tenacity
 
 from mkb import __version__
 from mkb.config import Secrets, Settings
@@ -28,8 +26,6 @@ from mkb.errors import (
     ErrorClass,
     ExtractorBroken,
     ItemError,
-    ModelError,
-    NetworkError,
     PolicyError,
     ProviderUnavailable,
     RateLimited,
@@ -85,7 +81,6 @@ from mkb.states import Status
 from mkb.types import DataPolicy, Gap, Kind, Lane, LlmRole, utcnow
 
 log = logging.getLogger("mkb.pipeline")
-STAGE_RETRY_WAIT: tuple[float, float] = (5.0, 60.0)  # tenacity jitter (initial, max); tests shrink it
 RETRY_BASE_S: Final = 300.0
 RETRY_CAP_S: Final = 86400.0
 EXTRACTION_STAGES: Final = ("transcribe", "frames", "observe")
@@ -514,7 +509,7 @@ class Run:
             else:
                 async with self.pacer:
                     try:
-                        media = await self.lanes.run(Lane.IO, _retrying(dl.fetch), d, ws)
+                        media = await self.lanes.run(Lane.IO, dl.fetch, d, ws)
                     except ExtractorBroken:
                         fb = self.p.downloader(FALLBACK_DOWNLOADER)
                         if fb is dl:
@@ -550,7 +545,7 @@ class Run:
                 name="tiktok-captions", version=media.tool
             )
         tr = self.p.transcriber()
-        t = await self.lanes.run(tr.lane, _retrying(tr.transcribe), audio, gate, media.info.language_hint)
+        t = await self.lanes.run(tr.lane, tr.transcribe, audio, gate, media.info.language_hint)
         segs = stt_mod.filter_segments(t.segments, gate, media.info.duration_s)
         if not any(s.dropped is None for s in segs):
             return (
@@ -583,9 +578,7 @@ class Run:
             log.warning("observe skipped: %s", e)
             return None, None
         try:
-            obs, usage = await self.lanes.run(
-                llm.lane, _retrying(observe_frames), llm, sampled.frames, media.info
-            )
+            obs, usage = await self.lanes.run(llm.lane, observe_frames, llm, sampled.frames, media.info)
         except ItemError as e:
             log.warning("observe failed (%s): %s", type(e).__name__, e)
             return None, None
@@ -601,7 +594,7 @@ class Run:
         self._check_budget()
         llm = self.p.llm("summary")
         try:
-            done = await self.lanes.run(llm.lane, _retrying(summarize), llm, rec.meta, rec.transcript, tl)
+            done = await self.lanes.run(llm.lane, summarize, llm, rec.meta, rec.transcript, tl)
         except ItemError as e:
             log.warning("summary failed (%s): %s", type(e).__name__, e)
             return None, None
@@ -722,17 +715,6 @@ class Run:
         changes += wiki.compile(snap, self.kb_dir, llm)
         self.changed += self.writer.apply(changes).written
         return snap
-
-
-def _retrying[**P, T](fn: Callable[P, T]) -> Callable[P, T]:
-    """In-stage retries for transient classes only (never RateLimited/Blocked)."""
-    lo, hi = STAGE_RETRY_WAIT
-    return tenacity.retry(
-        retry=tenacity.retry_if_exception_type((NetworkError, ModelError)),
-        stop=tenacity.stop_after_attempt(3),
-        reraise=True,
-        wait=tenacity.wait_exponential_jitter(multiplier=lo, max=hi),
-    )(fn)
 
 
 # ---------------------------------------------------------------- sync entry point

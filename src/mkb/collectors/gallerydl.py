@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 from mkb.config import Secrets, Settings
 from mkb.errors import ConfigError
 from mkb.models import CollectionRef, Cursor, Discovered, DiscoveryPage, OwnListSrc, SourceKind, SourceSpec
-from mkb.net import gallerydl_args
+from mkb.net import call, gallerydl_args
 from mkb.proc import run
 from mkb.types import DataPolicy, KbName, Lane, utcnow
 
@@ -66,7 +66,7 @@ class GalleryDlCollector:
         argv = ["gallery-dl", "-j", *self._args]
         if source.limit:
             argv += ["--range", f"1-{source.limit}"]
-        out = run([*argv, url], timeout=900).stdout
+        out = call(run, [*argv, url], timeout=900).stdout
         via = self.version()
 
         def ref_for(pos: int) -> CollectionRef:

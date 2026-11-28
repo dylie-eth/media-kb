@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 from mkb.config import Secrets, Settings
 from mkb.errors import ModelError, NetworkError, ProviderUnavailable, RateLimited, ValidationFailed
 from mkb.models import Completion, LlmRequest, Usage
+from mkb.net import retry_after_seconds, retrying
 from mkb.types import DataPolicy, Lane, LlmTarget
 
 logging.getLogger("openai").setLevel(logging.WARNING)
@@ -76,8 +77,9 @@ class OpenAICompatLlm:
         key = secrets.openrouter_api_key.get_secret_value() if secrets.openrouter_api_key else None
         if self._ep.needs_key and not key:
             raise ProviderUnavailable(f"llm target {target!r} needs MKB_OPENROUTER_API_KEY (in .env)")
+        # SDK retries are off: transient failures go through mkb.net.retrying only.
         self._client = openai.OpenAI(
-            base_url=base_url or self._ep.base_url, api_key=key or "local", max_retries=2, timeout=timeout_s
+            base_url=base_url or self._ep.base_url, api_key=key or "local", max_retries=0, timeout=timeout_s
         )
 
     @property
@@ -135,21 +137,28 @@ class OpenAICompatLlm:
     def _call(
         self, messages: list[dict[str, Any]], fmt: dict[str, Any], req: LlmRequest
     ) -> tuple[str, Usage]:
-        try:
-            resp = self._client.chat.completions.create(
-                model=self.model,
-                messages=messages,  # pyright: ignore[reportArgumentType]
-                response_format=fmt,  # pyright: ignore[reportArgumentType]
-                max_tokens=req.max_tokens,
-                temperature=req.temperature,
-                extra_body=dict(self._ep.extra_body) or None,
-            )
-        except openai.RateLimitError as e:
-            raise RateLimited(f"{self.endpoint}: 429") from e
-        except (openai.APIConnectionError, openai.APITimeoutError) as e:
-            raise NetworkError(f"{self.endpoint}: {type(e).__name__}") from e
-        except openai.APIStatusError as e:
-            raise ModelError(f"{self.endpoint}: HTTP {e.status_code}") from e
+        def once() -> Any:
+            try:
+                return self._client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,  # pyright: ignore[reportArgumentType]
+                    response_format=fmt,  # pyright: ignore[reportArgumentType]
+                    max_tokens=req.max_tokens,
+                    temperature=req.temperature,
+                    extra_body=dict(self._ep.extra_body) or None,
+                )
+            except openai.RateLimitError as e:
+                raise RateLimited(f"{self.endpoint}: 429", retry_after=retry_after_seconds(e)) from e
+            except (openai.APIConnectionError, openai.APITimeoutError) as e:
+                raise NetworkError(f"{self.endpoint}: {type(e).__name__}") from e
+            except openai.APIStatusError as e:
+                if e.status_code == 429:
+                    raise RateLimited(f"{self.endpoint}: 429", retry_after=retry_after_seconds(e)) from e
+                if e.status_code >= 500 or e.status_code == 408:
+                    raise NetworkError(f"{self.endpoint}: HTTP {e.status_code}") from e
+                raise ModelError(f"{self.endpoint}: HTTP {e.status_code}") from e
+
+        resp = retrying(once)()
         content = resp.choices[0].message.content if resp.choices else None
         if not content:
             raise ModelError(f"{self.endpoint}: empty reply")

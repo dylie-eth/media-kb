@@ -19,7 +19,7 @@ from mkb.models import (
     SourceKind,
     SourceSpec,
 )
-from mkb.net import ytdlp_params
+from mkb.net import call, ytdlp_params
 from mkb.types import DataPolicy, KbName, Lane, utcnow
 
 
@@ -48,11 +48,15 @@ class YtDlpCollector:
         params: dict[str, Any] = dict(self._params)
         if source.limit:
             params["playlistend"] = source.limit
-        try:
-            with yt_dlp.YoutubeDL(params) as ydl:  # pyright: ignore[reportArgumentType]
-                info = ydl.extract_info(urls[i], download=False)
-        except Exception as e:
-            raise classify(e) from e
+        with yt_dlp.YoutubeDL(params) as ydl:  # pyright: ignore[reportArgumentType]
+
+            def extract() -> Any:
+                try:
+                    return ydl.extract_info(urls[i], download=False)
+                except Exception as e:
+                    raise classify(e) from e
+
+            info = call(extract)
         raw: dict[str, Any] = dict(info or {})
         entries: list[dict[str, Any]] = [dict(e) for e in raw.get("entries") or [raw] if isinstance(e, dict)]
         now = utcnow()

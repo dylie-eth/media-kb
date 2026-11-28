@@ -10,9 +10,10 @@ from typing import Any, Final
 
 import numpy as np
 
-from mkb.errors import ProviderUnavailable
+from mkb.errors import NetworkError, ProviderUnavailable
 from mkb.fsutil import sha256_file
 from mkb.models import SpeechGate
+from mkb.net import call
 
 MODEL_URL: Final = "https://github.com/snakers4/silero-vad/raw/v6.2/src/silero_vad/data/silero_vad.onnx"
 VERSION: Final = "silero-vad-6.2-onnx"
@@ -29,10 +30,17 @@ def model_path() -> Path:
     if not path.exists():
         cache.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".part")
+
+        def download() -> None:
+            try:
+                urllib.request.urlretrieve(MODEL_URL, tmp)
+            except OSError as e:
+                raise NetworkError(f"could not download the Silero VAD model: {e}") from e
+
         try:
-            urllib.request.urlretrieve(MODEL_URL, tmp)
-        except OSError as e:
-            raise ProviderUnavailable(f"could not download the Silero VAD model: {e}") from e
+            call(download)
+        except NetworkError as e:
+            raise ProviderUnavailable(str(e)) from e
         tmp.replace(path)
     return path
 

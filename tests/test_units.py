@@ -66,7 +66,8 @@ def test_classify_maps_tool_messages_to_error_classes(message: str, cls: type) -
 def test_policy_covers_every_class_and_rate_limits_trip_the_breaker() -> None:
     assert set(POLICY) == set(ErrorClass)
     assert POLICY[ErrorClass.RATE_LIMITED].trips_breaker and POLICY[ErrorClass.BLOCKED].trips_breaker
-    assert not POLICY[ErrorClass.RATE_LIMITED].retry_in_stage  # never hammer a 429
+    assert POLICY[ErrorClass.RATE_LIMITED].retry_in_stage  # backoff + Retry-After; not a tight loop
+    assert not POLICY[ErrorClass.MODEL].retry_in_stage  # 4xx / local failures are not transient
     assert POLICY[ErrorClass.UNAVAILABLE].gone
 
 

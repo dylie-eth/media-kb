@@ -1,4 +1,9 @@
-"""Download pacer and circuit breaker."""
+"""Download pacer and circuit breaker.
+
+The pacer spaces successful downloads. Transient failure retries live in `mkb.net.retrying`,
+not here. The breaker still trips on consecutive rate-limited/blocked *outcomes* after
+in-call retries have been exhausted.
+"""
 
 from __future__ import annotations
 
