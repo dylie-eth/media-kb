@@ -228,6 +228,7 @@ def test_fill_prompt_carries_the_vocabulary_and_put_enforces_it(project: Path) -
     item = next(i for i in payload["items"] if i["video_id"] == "7300000000000000001")
     assert "kind: recipe, hack, tip" in item["user"] and "meal: breakfast, snack, dessert" in item["user"]
     assert "tagged it: recipe." in item["user"]
+    assert "do not invent" in item["user"].lower()
     rec = next(
         r for r in read_records(project / "kbs" / "demo") if r.attribution.video_id == "7300000000000000001"
     )

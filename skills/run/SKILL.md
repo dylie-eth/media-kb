@@ -31,7 +31,12 @@ description = "Training, programming, and related TikToks."
   url  = "https://www.tiktok.com/@handle/collection/Name-id"
 ```
 
-Optional: add `tags = [...]` to a source and a `[kbs.<kb>.tags]` vocabulary (group = allowed tags); see "Tags" in the README. Summary fill then assigns tags per video.
+Tags (see "Tags" in the README):
+
+- The vocabulary is not fixed. Before the first summary fill, draft a starter from the collection names plus a sample of captions and hashtags. A few groups, each with a solid set of broad, reusable tags. Prefer those over a narrow one-off.
+- Seed each source with the tags that apply to every item in it (`tags = [...]` on the source). The summary step adds and corrects per video.
+- While filling, watch for a video that needs a tag the vocabulary lacks. Do not invent one. Note the gap, then grow `[kbs.<kb>.tags]`, run `mkb wiki <kb>`, and re-fill summaries only if older videos should get the new tag.
+
 
 2. `mkb doctor`
 3. `mkb run <kb> --limit 10` (always cap the first run)
@@ -123,7 +128,7 @@ mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 
 The payload includes the caption, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`).
 
-Tags: when the KB has a vocabulary, the prompt lists it and the tags the item's collections seeded. Always return `tags` from that vocabulary: keep the seeds that fit, add what they missed, drop what is wrong. A video saved under Recipes can still be breakfast. After tags are added to `mkb.toml` for an already-collected KB, run `mkb wiki <kb>` (re-tags notes, manifest, tag pages) and `mkb index <kb>`. No recollect.
+Tags: when the KB has a vocabulary, the prompt lists it and the tags the item's collections seeded, and `schema` limits `tags` to it. Always return `tags` from that vocabulary: keep the seeds that fit, add what they missed, drop what is wrong. A video saved under Recipes can still be breakfast. Do not invent a tag that is not in the vocabulary; note the gap and grow the vocabulary first (edit `[kbs.<kb>.tags]`, `mkb wiki <kb>`, re-fill only videos that should get the new tag). After tags are first added to an already-collected KB, run `mkb wiki <kb>` and `mkb index <kb>`. No recollect.
 
 Fold relevant creator resources into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 

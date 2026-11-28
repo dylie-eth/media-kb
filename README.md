@@ -94,12 +94,15 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 
 ## Tags
 
-Tags are the OKF `tags` field of each note. Hashtags and topics are not tags.
+Tags are the OKF `tags` field of each note. Hashtags and topics are not tags. The vocabulary is not fixed.
+
+When you set up a KB, draft a starter vocabulary from the collection names plus a sample of captions and hashtags. Use a few groups, each with a solid set of broad, reusable tags. Prefer those over a narrow one-off.
 
 ```toml
-[kbs.food.tags]                  # optional vocabulary: group = allowed tags
+[kbs.food.tags]                  # group = allowed tags
 kind = ["recipe", "hack", "tip"]
-meal = ["breakfast", "snack", "dessert", "sauce"]
+meal = ["breakfast", "meal", "snack", "dessert", "sauce", "creami", "drink"]
+diet = ["high-protein", "low-calorie"]   # add groups the collection actually needs
 
   [[kbs.food.sources]]
   id   = "breakfast-recipes"
@@ -108,11 +111,19 @@ meal = ["breakfast", "snack", "dessert", "sauce"]
   tags = ["recipe", "breakfast"]   # seeds every item from this source
 ```
 
+How a tag is assigned:
+
 - **Seed:** an item gets the union of the `tags` of every source it was seen in.
-- **Summary:** the summary step returns `tags` from the vocabulary. The prompt shows the vocabulary and the seeds, so the model can add or correct a tag. Both in-process summaries and `mkb fill put` reject tags outside the vocabulary.
+- **Summary:** the summary step returns `tags` from the vocabulary. The prompt shows the vocabulary and the seeds, so the model can add or correct a tag. Both in-process summaries and `mkb fill put` reject tags outside the vocabulary. Do not invent a tag that is not in the vocabulary; note the gap and grow the vocabulary first.
 - **Final:** per group, the summary's tags replace the seeds in that group. A group the summary leaves out keeps its seeds. Items without a summary keep their seeds. With no vocabulary, tags are the seeds.
-- **Where:** note frontmatter `tags`, `manifest.jsonl`, the `tags` SQL table, `mkb search --tag <tag>`, and pages `wiki/tags/<tag>.md`.
-- **Change tags later:** edit the config, then run `mkb wiki <kb>` (or `mkb render <kb>` for notes only). No recollect, download, or model call.
+
+They appear in note frontmatter `tags`, `manifest.jsonl`, the `tags` SQL table, `mkb search --tag <tag>`, and pages `wiki/tags/<tag>.md`.
+
+To grow the vocabulary later:
+
+1. Edit `[kbs.<kb>.tags]` (add a tag or a group).
+2. Run `mkb wiki <kb>` (or `mkb render <kb>` for notes only). No recollect, download, or model call.
+3. Re-fill summaries only if older videos should get the new tag.
 
 ## TikTok data export
 

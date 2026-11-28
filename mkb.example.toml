@@ -51,10 +51,14 @@ max_attempts          = 5
 #   user = "@your_collector_account"
 
 # Optional tags: a vocabulary per KB (group = allowed tags) and seed tags per source.
-# The summary step returns tags from the vocabulary; seeds only seed it. See README "Tags".
+# Draft a starter from collection names plus a sample of captions and hashtags.
+# A few groups, each with a solid set of broad, reusable tags. The vocabulary is
+# not fixed: add a tag, run `mkb wiki <kb>`, and re-fill older videos only if they
+# should get it. See README "Tags".
 # [kbs.food.tags]
-# kind = ["recipe", "hack", "tip"]
-# meal = ["breakfast", "snack", "dessert", "sauce", "creami", "drink"]
+# kind       = ["recipe", "hack", "tip"]
+# meal       = ["breakfast", "meal", "snack", "dessert", "sauce", "creami", "drink"]
+# diet       = ["high-protein", "low-calorie", "low-sugar", "low-carb"]
 #
 #   [[kbs.food.sources]]
 #   id   = "breakfast-recipes"
