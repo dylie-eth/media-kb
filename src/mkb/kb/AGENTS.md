@@ -1,6 +1,6 @@
 # kb
 
-Notes, wiki, manifest, indexes, and `validate`. `mkb.paths` is the source of truth for bundle paths.
+Notes, wiki, manifest, indexes, and `validate`. `mkb.core.paths` is the source of truth for bundle paths.
 
 - Notes live at `notes/<handle>/<id>.md` with the sidecar beside them. The folder is a slug-safe handle, or the TikTok author id, or `_unknown`.
 - Creators are keyed by `platform_user_id` (manifest `creator_id`). A handle change on a run moves `notes/<old>/`, `media/<old>/`, and `wiki/creators/<old>.md` (`relocate_by_uid`); a second run is a no-op. Re-render so links stay valid.

@@ -2,11 +2,11 @@
 
 Playbook for collecting TikTok items into a KB and filling visuals, creator links, summaries, and wiki overviews. Payload schemas and templates live in `skills/fill/SKILL.md`. Do not invent media, transcripts, links, or claims.
 
-Work in batches of 3–5. Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
+Work in batches of 3 to 5. Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
 
 ## Knowledgebases
 
-One KB per topic or collection. `reps` stays its own KB. A distinct collection, such as a fitness one, gets a new KB.
+One KB per topic or collection. A distinct collection, such as a fitness one, gets its own KB.
 
 Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in the user file, `./mkb.toml`, or `./mkb.local.toml`. The run queue is `state/mkb.db` under `project.state_dir`, keyed by KB name. qmd has one named collection per KB under `.qmd/` in the working directory. Path details, including how to point `kbs_dir` at a separate data repo, are in `docs/layout.md`.
 
@@ -16,10 +16,9 @@ Run and fill one KB at a time. `state/mkb.lock` allows only one `mkb` process. P
 
 ### New collection
 
-Add the KB in the user file or `./mkb.local.toml`. Do not commit the local file. If the source is a `tiktok.com/t/` short link, resolve it to the canonical `/@handle/collection/Name-id` URL first.
+If the source is a `tiktok.com/t/` short link, resolve it to the canonical `/@handle/collection/Name-id` URL first.
 
-1. `mkb init <kb>`. This creates `project.kbs_dir`, `state/`, and `tmp/` if needed. It leaves an existing `mkb.toml` unchanged.
-2. Add the table to the user file or `mkb.local.toml`:
+1. Add the table to `./mkb.toml` or `./mkb.local.toml` (never commit the local file). `mkb init <kb>` writes a starter `./mkb.toml` and creates `project.kbs_dir`, `state/`, and `tmp/`.
 
 ```toml
 [kbs.fitness]
@@ -32,9 +31,9 @@ description = "Training, programming, and related TikToks."
   url  = "https://www.tiktok.com/@handle/collection/Name-id"
 ```
 
-3. `mkb doctor`
-4. `mkb run <kb> --limit 10` (always cap the first run)
-5. Follow the Collect, fill, and Index sections below for that KB. Then repeat for the next KB.
+2. `mkb doctor`
+3. `mkb run <kb> --limit 10` (always cap the first run)
+4. Follow the sections below for that KB, then repeat for the next one.
 
 ## Setup
 
@@ -62,7 +61,6 @@ Doctor should show the STT backend, `vision external`, `summarize off`, and wiki
 ## Collect
 
 ```bash
-mkb init <kb>              # then add sources (see New collection)
 mkb run <kb> --limit 10    # always cap the first run
 mkb status <kb>
 ```
@@ -75,7 +73,7 @@ Collector-account cookies only; never the main TikTok account. If TikTok rate-li
 mkb render <kb>
 ```
 
-If a note still has no Description, the sidecar caption is missing. Re-list metadata only (`mkb refresh-stats <kb>` — no media download) or, for one URL, `yt-dlp --skip-download -j <url>` and re-process that item. Do not re-download the 74 Reps items to pick up captions that are already in the sidecars.
+If a note still has no Description, the sidecar caption is missing. Re-list metadata only (`mkb refresh-stats <kb>` downloads no media) or, for one URL, `yt-dlp --skip-download -j <url>` and re-process that item. Do not re-download items whose captions are already in the sidecars.
 
 ## Visual fill
 
@@ -119,7 +117,7 @@ mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-The payload includes the caption/description, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`). Fold relevant creator resources into the summary (for example: "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript — summarize from visuals and on-screen text. Do not add links you did not find.
+The payload includes the caption/description, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`). Fold relevant creator resources into the summary (for example: "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 
 ## Wiki fill
 

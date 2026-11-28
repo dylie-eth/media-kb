@@ -1,6 +1,6 @@
 # Knowledgebase layout
 
-Each KB is an OKF v0.3 bundle at `<kbs_dir>/<kb>/`. `src/mkb/paths.py` names paths inside a bundle. `MediaStore` owns `media/`.
+Each KB is an OKF v0.3 bundle at `<kbs_dir>/<kb>/`. `src/mkb/core/paths.py` names paths inside a bundle. `MediaStore` owns `media/`.
 
 ## Where bundles live
 

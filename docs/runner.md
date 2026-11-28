@@ -37,7 +37,7 @@ On an ephemeral VM, keep model weights in `model-cache/` (gitignored, not a dot-
 ## Run
 
 ```bash
-mkb init my-kb         # then add [kbs.my-kb] in mkb.local.toml; checklist in skills/run/SKILL.md
+mkb init my-kb         # starter ./mkb.toml; checklist in skills/run/SKILL.md
 mkb run my-kb --limit 10
 mkb search "creatine dose" --kb my-kb
 ```

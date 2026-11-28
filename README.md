@@ -2,7 +2,7 @@
 
 `mkb` turns TikTok collections, profiles, liked and saved lists, and the official data export into a searchable markdown knowledgebase. Each video becomes one markdown note: a summary, key points, claims, quotes, and a timestamped timeline of speech, on-screen text, and visuals. A compiled wiki covers topics and creators. A local qmd index makes the bundle searchable. Downloaded videos are kept under `<kbs_dir>/<kb>/media/` (gitignored) so a later run can transcribe or summarize without downloading again. Every claim cites `@creator, date, m:ss`.
 
-Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, `uv sync --extra linux` selects faster-whisper (CPU int8); set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
+Speech-to-text and local vision default to Apple Silicon (MLX). On Linux, the `linux` extra selects faster-whisper (CPU int8). Set `llm.vision = "external"` so a runner captions kept frames. See [docs/runner.md](docs/runner.md).
 
 ## Pipeline
 
@@ -53,7 +53,7 @@ Run downloads from a home network only. Never from a VPS, a cloud box, or an off
 
 Settings load from these layers, lowest priority first:
 
-1. Built-in defaults (`src/mkb/config.py`)
+1. Built-in defaults (`src/mkb/core/config.py`)
 2. User file: `$XDG_CONFIG_HOME/mkb/mkb.toml` (or `~/.config/mkb/mkb.toml`)
 3. `mkb.toml` in the current working directory (a data repo root)
 4. `mkb.local.toml` in the current working directory (gitignored machine overrides)
@@ -74,7 +74,7 @@ local_only = false
 [llm]
 vision  = "local"         # "local" | "openrouter" | "external" (runner fill)
 summary = "openrouter"    # Claude Haiku 5.5 (ZDR always on), or "local"
-wiki    = "openrouter"
+wiki    = "openrouter"    # "local" | "openrouter" | "external"
 # summarize        = false  # true: summarize during process; else mkb fill put --stage summary
 # openrouter_model = "anthropic/claude-haiku-5.5"
 
@@ -117,28 +117,7 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 
 ## Knowledgebase layout
 
-Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`). See [docs/layout.md](docs/layout.md). Notes are grouped by creator handle (`notes/<handle>/<id>.md`). Sidecars sit next to their notes. A handle change renames that folder; creators are keyed by the stable TikTok author id, so links and human wiki text stay valid.
-
-```
-<kbs_dir>/<kb>/
-  index.md                 # bundle root
-  log.md                   # OKF update log
-  manifest.jsonl           # one row per video; used by mkb sql
-  notes/
-    index.md               # all notes, grouped by creator, with counts
-    <handle>/index.md
-    <handle>/<id>.md       # the note
-    <handle>/<id>.json     # sidecar (facts used to regenerate the note)
-  media/                   # gitignored kept downloads
-    <handle>/<id>.<ext>
-  wiki/
-    index.md
-    topics/<slug>.md       # plus topics/index.md
-    creators/<handle>.md   # plus creators/index.md; links to notes/<handle>/
-    syntheses/             # saved answers you or the ask skill write
-```
-
-The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is the code that enforces them. If there is no handle, the folder is the author id, or `_unknown`.
+Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`) with `notes/<handle>/<id>.md`, a sidecar `.json` beside each note, `wiki/`, `manifest.jsonl`, and gitignored `media/`. The full tree and the rules are in [docs/layout.md](docs/layout.md). `src/mkb/core/paths.py` enforces them.
 
 ## Secrets and privacy
 
@@ -168,8 +147,4 @@ Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering,
 
 ## Docs
 
-- [docs/layout.md](docs/layout.md): KB output paths
-- [docs/architecture.md](docs/architecture.md): pipeline, states, and privacy, in short
-- [docs/runner.md](docs/runner.md): Linux CPU VM, `llm.vision = "external"`, and `mkb fill`
-- [skills/run/SKILL.md](skills/run/SKILL.md): collection, enrichment, and fill playbook
-- [AGENTS.md](AGENTS.md): how to change the code
+[docs/](docs/README.md) has the layout, architecture, and runner pages. [skills/run/SKILL.md](skills/run/SKILL.md) is the collection and fill playbook. [AGENTS.md](AGENTS.md) says how to change the code.

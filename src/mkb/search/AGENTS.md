@@ -2,7 +2,7 @@
 
 qmd is the search index. The SQLite catalog is a read-only projection of `manifest.jsonl` for `mkb sql`.
 
-- The collection mask is `QMD_MASK` in `mkb.paths` (`index.md`, `notes/**/*.md`, `wiki/**/*.md`). `log.md` and the manifest are not search documents.
+- The collection mask is `QMD_MASK` in `mkb.core.paths` (`index.md`, `notes/**/*.md`, `wiki/**/*.md`). `log.md` and the manifest are not search documents.
 - Empty or nested values in `qmd.metadata` drop a note from filtered search. Keep the projection flat and omit empties.
 - Multiple metadata filters must be wrapped in `{"operator":"and","operands":[…]}` (`filter_json`).
 - `.qmd/` is git-ignored.
