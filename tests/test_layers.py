@@ -10,7 +10,18 @@ import pytest
 SRC = Path(__file__).parent.parent / "src" / "mkb"
 
 # module prefix -> mkb modules it must never import
+_ABOVE_RUNTIME = (
+    "mkb.state",
+    "mkb.pipeline",
+    "mkb.acquire",
+    "mkb.extract",
+    "mkb.kb",
+    "mkb.llm",
+    "mkb.search",
+)
 FORBIDDEN: dict[str, tuple[str, ...]] = {
+    "mkb.core": ("mkb.runtime", "mkb.cli", "mkb.mcp", *_ABOVE_RUNTIME),
+    "mkb.runtime": ("mkb.cli", "mkb.mcp", *_ABOVE_RUNTIME),
     "mkb.core.types": ("mkb",),
     "mkb.core.errors": ("mkb.core.models", "mkb.core.config", "mkb.state", "mkb.pipeline"),
     "mkb.core.models": (

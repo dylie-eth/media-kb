@@ -6,12 +6,12 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 
 1. **Keep media, never commit it.** Videos live at `media/<handle>/<id>.<ext>` under the KB bundle (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. pre-commit blocks committed media, cookie jars, `.env` files, and secrets; `mkb validate` allows media only under `media/`.
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
-3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
+3. **Pydantic models are the only schema** (`src/mkb/core/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
 4. **Config is layered.** Defaults, then the user file, then `./mkb.toml`, then `./mkb.local.toml`, then `MKB_*` env. The example is `mkb.example.toml`. Details are in the README Config section. Secrets only in `.env`.
 5. **Local or zero-data-retention only.** `privacy.local_only = true` blocks hosted calls. OpenRouter requests always set `provider.zdr = true`. The hosted model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
 6. **Be polite to TikTok.** Never lower pacing defaults. Never download from a datacenter or office network. Never use the main account's cookies.
 
-The tree is about 5,000 lines of Python. That size is accepted. Prefer deleting or narrowing a module over growing it without a reason.
+Prefer deleting or narrowing a module over growing it without a reason.
 
 ## How to run
 
@@ -25,14 +25,16 @@ Use the pstack skills (declared in `.claude/settings.json` and `.cursor/settings
 
 ## Map
 
-Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to the code they cover. Read the one in the folder you are editing. Do not copy rules from this file into those files.
+`src/mkb/AGENTS.md` has the package map. Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to the code they cover. Read the one in the folder you are editing.
 
-- `src/mkb/`: pipeline, registry, models, state
-- `src/mkb/collectors/`, `download/`: discovery and media fetch
-- `src/mkb/extract/`, `llm/`: speech, frames, vision, summaries
-- `src/mkb/kb/`: notes, wiki, validate; `src/mkb/paths.py` owns bundle paths
-- `src/mkb/search/`: qmd and the SQL catalog
+- `src/mkb/`: `cli.py`, `mcp.py`, and the packages `core`, `runtime`, `state`, `pipeline`, `acquire`, `extract`, `llm`, `kb`, `search`
 - `tests/`, `skills/`, `kbs/`, `docs/`
+
+## Keep the repo tidy
+
+- When a change makes a doc stale (README, `docs/`, any `AGENTS.md`, `skills/`), fix it in the same commit. Check paths, commands, and config keys against the code.
+- Keep one responsibility per module or package. When a concern outgrows its module, give it a folder. Do not leave re-export shims behind.
+- Keep this file high-level. A folder gets its own short `AGENTS.md` (and a one-line `CLAUDE.md` containing `@AGENTS.md`) only for local conventions. Do not repeat the root rules there.
 
 ## Commands
 

@@ -1,10 +1,12 @@
 # src/mkb
 
-Pipeline, models, state, and the provider registry live here. Adapter folders have their own `AGENTS.md`.
+`cli.py` (the `mkb` command) and `mcp.py` are the only top-level modules. Every other module lives in a package with one concern:
 
-- `pipeline.py` is the only module that orders stages. A new adapter must not add a branch here. Register it in `registry.py` as one `Protocol` implementation and pass `tests/test_contracts.py`.
-- `models.py` is the schema. Do not add a parallel dict or ad-hoc JSON shape. `states.py` owns the six statuses and the allowed transitions.
-- `state.py` is the only SQLite writer (WAL, one flock). `kb/write.py` is the only writer of `kbs/`.
-- Bundle paths come from `paths.py` (notes by creator handle, sidecars beside notes). Do not hardcode `notes/` or a layout prefix elsewhere.
-- Heavy imports (`mlx*`, `onnxruntime`, `openai`, `yt_dlp`, `sqlite3`, `subprocess`) stay in their designated modules. `tests/test_layers.py` and ruff `TID251` enforce this.
-- Fingerprints used to skip work come from configured provider identities, not from a model that happens to be loaded.
+- `core/`: schema, config, paths, errors, types, protocols. Imports nothing else from `mkb`.
+- `runtime/`: subprocess runner, executors, pacing, retry, log redaction.
+- `state/`: the SQLite run queue. `store.py` is the only queue writer (WAL, one flock).
+- `pipeline/`: stage order, provider registry, external fill.
+- `acquire/`, `extract/`, `llm/`, `kb/`, `search/`: adapters for discovery and download, speech and frames, models, notes and wiki, and search.
+- `testing/`: fakes used by tests.
+
+Dependencies point down: `cli` and `mcp`, then `pipeline`, then the adapters and `state`, then `runtime`, then `core`. `tests/test_layers.py` enforces this. Heavy imports (`mlx*`, `onnxruntime`, `openai`, `yt_dlp`, `sqlite3`, `subprocess`) stay in their owning modules, which ruff `TID251` also enforces. `kb/write.py` is the only writer of the KB bundle.
