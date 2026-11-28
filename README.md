@@ -139,7 +139,7 @@ Root [AGENTS.md](AGENTS.md) is the short rulebook (Cursor, Claude Code via [CLAU
 
 Skills in `skills/`: `media-kb-ask` answers questions with citations, `media-kb-ingest` collects and resumes a run, and `media-kb-wiki` compiles or tidies the wiki.
 
-Install the pstack plugin for the engineering principles: Cursor `/add-plugin pstack`, or Claude Code `claude plugin install pstack@cursor-plugins --scope project` (see `.claude/settings.json`).
+pstack is declared for this repo in [`.claude/settings.json`](.claude/settings.json) and [`.cursor/settings.json`](.cursor/settings.json). Do not copy the plugin into the tree.
 
 ## Development
 

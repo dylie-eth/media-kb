@@ -21,17 +21,7 @@ One knowledgebase per topic or collection. Each bundle is `kbs/<name>/`, with no
 
 ## Use pstack skills
 
-Load these from the pstack plugin when the work matches. The README has the install command.
-
-- `technical-writing`: when you edit docs, skills, or AGENTS.md. Use short sentences, real command names, and one mode per page.
-- `unslop`: after you write prose in this repo, cut AI filler and hedge words.
-- `principle-laziness-protocol`: prefer a library or a deletion over a new layer.
-- `principle-subtract-before-you-add`: remove dead code and stub references before you add anything.
-- `principle-prove-it-works`: after a change, run the real command and read the real files.
-- `principle-boundary-discipline`: validate at CLI, config, network, and model-output edges. Inside, trust the types.
-- `tdd`: only when the task asks for a failing test first.
-- `how`: before you change a subsystem, walk through how it works.
-- `why`: when you need the design rationale or the cause of a regression.
+Use the pstack skills (declared in `.claude/settings.json` and `.cursor/settings.json`) for docs, refactors, and verification.
 
 ## Map
 
