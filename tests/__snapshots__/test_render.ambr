@@ -6,10 +6,6 @@
   title: 'Creatine: 5 g a day, no loading phase needed'
   description: A coach explains why 5 g of creatine monohydrate daily works without loading.
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000003
-  tags:
-  - creatine
-  - gym
-  - strength-training
   status: stable
   generated:
     by: mkb/0.1.0
@@ -163,10 +159,6 @@
   title: 'Creatine: 5 g a day, no loading phase needed'
   description: A coach explains why 5 g of creatine monohydrate daily works without loading.
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000006
-  tags:
-  - creatine
-  - gym
-  - strength-training
   status: deprecated
   generated:
     by: mkb/0.1.0
@@ -324,10 +316,6 @@
   title: 'Creatine: 5 g a day, no loading phase needed'
   description: A coach explains why 5 g of creatine monohydrate daily works without loading.
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000002
-  tags:
-  - creatine
-  - gym
-  - strength-training
   status: stable
   generated:
     by: mkb/0.1.0
@@ -479,10 +467,6 @@
   title: 'Creatine: 5 g a day, no loading phase needed'
   description: A coach explains why 5 g of creatine monohydrate daily works without loading.
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000004
-  tags:
-  - creatine
-  - gym
-  - strength-training
   status: stable
   generated:
     by: mkb/0.1.0
@@ -633,10 +617,6 @@
   title: 'Creatine: 5 g a day, no loading phase needed'
   description: A coach explains why 5 g of creatine monohydrate daily works without loading.
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000001
-  tags:
-  - creatine
-  - gym
-  - strength-training
   status: stable
   generated:
     by: mkb/0.1.0
@@ -791,9 +771,6 @@
   title: Creatine basics
   description: 'Creatine basics #creatine #gym'
   resource: https://www.tiktok.com/@fitcoach/video/7430000000000000005
-  tags:
-  - creatine
-  - gym
   status: draft
   generated:
     by: mkb/0.1.0

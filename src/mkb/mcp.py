@@ -34,7 +34,7 @@ def serve(config: Path) -> None:
 
     @server.tool()  # pyright: ignore[reportUntypedFunctionDecorator]
     def sql(query: str) -> str:
-        """Read-only SQL over manifest tables: videos, hashtags, topics, sources."""
+        """Read-only SQL over manifest tables: videos, hashtags, topics, tags, sources."""
         cols, rows = sql_query({n: settings.kb_dir(n) for n in settings.kbs}, query)
         return json.dumps([dict(zip(cols, r, strict=True)) for r in rows], default=str)
 

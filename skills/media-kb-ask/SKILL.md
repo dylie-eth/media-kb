@@ -11,6 +11,6 @@ description: Answer questions from a media-kb knowledgebase (TikTok collections 
 3. Read the top wiki page and video notes in full (`mkb get qmd://<kb>/<path>` or open the file). Snippets are leads, not evidence. `mkb ask "<question>"` prints the top documents in full.
 4. `rg -n "<exact phrase>"` in the bundle for quotes, product names, numbers, handles.
 5. Follow links (topic → creator → videos) and footnotes (→ `sources` → video notes).
-6. Counts, rankings, trends: SQL only. `mkb sql "SELECT creator, count(*) FROM videos WHERE kb='<kb>' GROUP BY 1"` (tables: videos, hashtags, topics, sources). Never estimate counts from search results.
+6. Counts, rankings, trends: SQL only. `mkb sql "SELECT creator, count(*) FROM videos WHERE kb='<kb>' GROUP BY 1"` (tables: videos, hashtags, topics, tags, sources; filter search with `--tag`). Never estimate counts from search results.
 7. Answer: conclusion first; cite every claim as `@creator, YYYY-MM-DD, m:ss — <TikTok URL>`; say what the KB does not cover; flag notes with gaps (`x-mkb-provenance.gaps`).
 8. To keep an answer: write `wiki/syntheses/<YYYY-MM-DD>-<slug>.md` in the bundle (`type: Synthesis`, `sources` = cited notes with ids `v<video_id>`), then `mkb validate <kb>`.

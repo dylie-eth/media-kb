@@ -1,6 +1,8 @@
 # {{ title }}
 
-[{{ a.creator.handle }}](../../wiki/creators/{{ a.creator.slug }}.md) · [profile]({{ a.creator.profile_url }}) · posted {{ a.posted_at.date().isoformat() }}{% if m.duration_s %} · {{ mmss(m.duration_s) }}{% endif %}{% if m.kind == "photo" %} · photo post{% endif %} · [watch on TikTok]({{ a.canonical_url }})[^{{ src_id }}]
+[{{ a.creator.handle }}](../../wiki/creators/{{ a.creator.slug }}.md) · [profile]({{ a.creator.profile_url }}) · posted {{ a.posted_at.date().isoformat() }}{% if m.duration_s %} · {{ mmss(m.duration_s) }}{% endif %}{% if m.kind == "photo" %} · photo post{% endif %} · [watch on TikTok]({{ a.canonical_url }})[^{{ src_id }}]{% if tags %}
+
+Tags: {% for t in tags %}[{{ t }}](../../wiki/tags/{{ t }}.md){{ ", " if not loop.last }}{% endfor %}{% endif %}
 {% if a.availability.status == "gone" %}
 > **Unavailable:** this video was deleted or made private ({{ a.availability.reason or "no reason given" }}); the note keeps what was collected.
 {% endif %}

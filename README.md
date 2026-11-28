@@ -92,6 +92,28 @@ Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `loca
 
 `llm.max_usd_per_run` defaults to 5.0. Set `privacy.local_only = true` to forbid hosted calls.
 
+## Tags
+
+Tags are the OKF `tags` field of each note. Hashtags and topics are not tags.
+
+```toml
+[kbs.food.tags]                  # optional vocabulary: group = allowed tags
+kind = ["recipe", "hack", "tip"]
+meal = ["breakfast", "snack", "dessert", "sauce"]
+
+  [[kbs.food.sources]]
+  id   = "breakfast-recipes"
+  kind = "collection"
+  url  = "https://www.tiktok.com/@you/collection/Breakfast-Recipes-7498786323076844319"
+  tags = ["recipe", "breakfast"]   # seeds every item from this source
+```
+
+- **Seed:** an item gets the union of the `tags` of every source it was seen in.
+- **Summary:** the summary step returns `tags` from the vocabulary. The prompt shows the vocabulary and the seeds, so the model can add or correct a tag. Both in-process summaries and `mkb fill put` reject tags outside the vocabulary.
+- **Final:** per group, the summary's tags replace the seeds in that group. A group the summary leaves out keeps its seeds. Items without a summary keep their seeds. With no vocabulary, tags are the seeds.
+- **Where:** note frontmatter `tags`, `manifest.jsonl`, the `tags` SQL table, `mkb search --tag <tag>`, and pages `wiki/tags/<tag>.md`.
+- **Change tags later:** edit the config, then run `mkb wiki <kb>` (or `mkb render <kb>` for notes only). No recollect, download, or model call.
+
 ## TikTok data export
 
 In the TikTok app or site, open Settings and choose Download your data, in JSON form. Add an `export` source and run `mkb run <kb>`:
@@ -115,9 +137,9 @@ lists = ["favorites"]   # or ["liked"], or both
 | `mkb status [kb]` | counts, last run, recent errors |
 | `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |
 | `mkb reprocess <kb> [--force]` | requeue done items; `--force` re-extracts from kept media |
-| `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars |
+| `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars; both re-resolve tags |
 | `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
-| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` |
+| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `tags`, `sources`) |
 | `mkb validate` / `stale` / `refresh-stats` / `state rebuild` | checks and maintenance |
 | `mkb doctor` / `config show` / `schema export` / `mcp` | tooling |
 

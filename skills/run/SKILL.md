@@ -31,6 +31,8 @@ description = "Training, programming, and related TikToks."
   url  = "https://www.tiktok.com/@handle/collection/Name-id"
 ```
 
+Optional: add `tags = [...]` to a source and a `[kbs.<kb>.tags]` vocabulary (group = allowed tags); see "Tags" in the README. Summary fill then assigns tags per video.
+
 2. `mkb doctor`
 3. `mkb run <kb> --limit 10` (always cap the first run)
 4. Follow the sections below for that KB, then repeat for the next one.
@@ -120,6 +122,8 @@ mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
 The payload includes the caption, the profile URL, and any cached `<!-- mkb:enrichment -->` text. Follow `system` / `user` / `schema` (`VideoSummary`).
+
+Tags: when the KB has a vocabulary, the prompt lists it and the tags the item's collections seeded. Always return `tags` from that vocabulary: keep the seeds that fit, add what they missed, drop what is wrong. A video saved under Recipes can still be breakfast. After tags are added to `mkb.toml` for an already-collected KB, run `mkb wiki <kb>` (re-tags notes, manifest, tag pages) and `mkb index <kb>`. No recollect.
 
 Fold relevant creator resources into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Quotes must be verbatim speech. Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 

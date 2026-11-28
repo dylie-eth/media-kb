@@ -294,7 +294,7 @@ def index(kb: KbArg, embed: Annotated[bool, typer.Option(help="Compute embedding
 
 
 def _filters(
-    creator: str | None, topic: str | None, hashtag: str | None, after: str | None
+    creator: str | None, topic: str | None, hashtag: str | None, tags: list[str], after: str | None
 ) -> list[MetaFilter]:
     f: list[MetaFilter] = []
     if creator:
@@ -307,6 +307,7 @@ def _filters(
         f.append(MetaFilter(field="topics", operator="in", value=topic))
     if hashtag:
         f.append(MetaFilter(field="hashtags", operator="in", value=hashtag.lstrip("#")))
+    f += [MetaFilter(field="tags", operator="in", value=t) for t in tags]
     if after:
         d = date.fromisoformat(after if len(after) > 7 else f"{after}-01")
         f.append(MetaFilter(field="posted_ym", operator="gte", value=d.year * 100 + d.month))
@@ -322,13 +323,18 @@ def search(
     creator: Annotated[str | None, typer.Option()] = None,
     topic: Annotated[str | None, typer.Option()] = None,
     hashtag: Annotated[str | None, typer.Option()] = None,
+    tag: Annotated[list[str] | None, typer.Option(help="Curated tag; repeat to require several.")] = None,
     after: Annotated[str | None, typer.Option(help="YYYY-MM: posted in or after this month.")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Search notes and wiki pages (qmd hybrid by default)."""
     settings, secrets = _load()
     q = SearchQuery(
-        text=text, kb=kb, mode=mode, limit=n, filters=tuple(_filters(creator, topic, hashtag, after))
+        text=text,
+        kb=kb,
+        mode=mode,
+        limit=n,
+        filters=tuple(_filters(creator, topic, hashtag, tag or [], after)),
     )
     hits = Providers(settings, secrets).search().search(q)
     if as_json:
@@ -367,7 +373,7 @@ def ask(
 
 @app.command()
 def sql(
-    query: Annotated[str, typer.Argument(help="SQL over tables videos, hashtags, topics, sources.")],
+    query: Annotated[str, typer.Argument(help="SQL over tables videos, hashtags, topics, tags, sources.")],
     kb: Annotated[list[str] | None, typer.Option(help="KBs to load (default: all).")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:

@@ -69,6 +69,7 @@ def qmd_metadata(rec: VideoRecord) -> dict[str, Any]:
         "likes": m.stats.likes,
         "hashtags": list(m.hashtags),
         "topics": list(s.topics) if s else [],
+        "tags": list(rec.tags),
         "entities": sorted({e.name for e in s.entities}) if s else [],
         "content_type": s.content_type if s else None,
         "has_speech": bool(rec.transcript.kept),
@@ -82,14 +83,13 @@ def qmd_metadata(rec: VideoRecord) -> dict[str, Any]:
 
 def frontmatter(rec: VideoRecord) -> dict[str, Any]:
     a, m, s, p = rec.attribution, rec.meta, rec.summary, rec.provenance
-    tags = sorted({*m.hashtags, *(t.replace(" ", "-") for t in (s.topics if s else ()))})
     status = "deprecated" if a.availability.status == "gone" else ("draft" if p.gaps else "stable")
     fm: dict[str, Any] = {
         "type": "Video",
         "title": title_of(rec),
         "description": (s.tldr if s else (m.caption[:280] or title_of(rec))),
         "resource": str(a.canonical_url),
-        "tags": tags,
+        **({"tags": list(rec.tags)} if rec.tags else {}),
         "status": status,
         "generated": {"by": f"mkb/{__version__}", "at": GENERATED_AT},
         "sources": [
@@ -178,6 +178,7 @@ def render_note(rec: VideoRecord, kb: str) -> FileChange:
             a=rec.attribution,
             m=rec.meta,
             s=rec.summary,
+            tags=rec.tags,
             kb=kb,
             gaps={g.value for g in rec.gaps()},
             src_id=source_id(rec),

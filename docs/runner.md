@@ -53,7 +53,7 @@ After a run with `vision = "external"` and `summarize = false`, notes keep visua
 Follow `skills/run/SKILL.md` (collection, visuals, creator enrichment, summaries, wiki, safety). Payload schemas are in `skills/fill/SKILL.md`. Visuals first, then enrich each creator once, then summaries, then wiki.
 
 ```bash
-mkb render my-kb   # backfill description + profile URL from sidecars after a template change
+mkb render my-kb   # backfill description + profile URL from sidecars after a template change; also re-resolves tags
 mkb fill pending --kb my-kb --stage visual --json
 mkb fill pending --kb my-kb --stage summary --json
 mkb wiki my-kb

@@ -39,6 +39,7 @@ class FakeConfig:
     """Process-wide knobs for fakes (tests set them, then reset with `FAKE.reset()`)."""
 
     topics: tuple[str, ...] = ("creatine", "strength training")
+    summary_tags: tuple[str, ...] = ()
     fail: dict[str, ItemError] = field(
         default_factory=dict[str, ItemError]
     )  # video_id -> error from download
@@ -51,7 +52,16 @@ class FakeConfig:
 
     def reset(self) -> None:
         fresh = FakeConfig()
-        for k in ("topics", "fail", "llm_fail", "latency_s", "calls", "discovered", "cost_per_call"):
+        for k in (
+            "topics",
+            "summary_tags",
+            "fail",
+            "llm_fail",
+            "latency_s",
+            "calls",
+            "discovered",
+            "cost_per_call",
+        ):
             setattr(self, k, getattr(fresh, k))
 
     def log(self, what: str) -> None:
@@ -196,6 +206,7 @@ class FakeLlm:
             "quotes": [{"text": " ".join(speech[0].text.split()[:8]), "at": speech[0].t}] if speech else [],
             "entities": [{"name": "Creatine", "kind": "product"}],
             "topics": list(FAKE.topics),
+            "tags": list(FAKE.summary_tags),
             "content_type": "tutorial",
             "language": "en",
         }

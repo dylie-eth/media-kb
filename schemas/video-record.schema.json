@@ -948,6 +948,16 @@
           "title": "Summary",
           "type": "string"
         },
+        "tags": {
+          "default": [],
+          "description": "Tags from the vocabulary in the prompt, only when the prompt gives one; else empty.",
+          "items": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
         "title": {
           "description": "Specific, informative, at most 90 characters; no clickbait, no emoji.",
           "title": "Title",
@@ -1043,6 +1053,15 @@
         }
       ],
       "default": null
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
     },
     "transcript": {
       "$ref": "#/$defs/Transcript"

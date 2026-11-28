@@ -1,0 +1,10 @@
+
+<tags>
+This knowledgebase has a tag vocabulary. Fill `tags` with values from it only:
+{% for group, values in vocabulary.items() -%}
+{{ group }}: {{ values | join(", ") }}
+{% endfor %}
+The collections this video was saved in tagged it: {{ source_tags | join(", ") or "nothing" }}.
+Per group, return the tags that fit the video. Add a tag the collections missed and correct a wrong one.
+Your tags in a group replace the collection tags in that group. Leave a group out to keep its collection tags.
+</tags>

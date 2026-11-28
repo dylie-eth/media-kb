@@ -16,6 +16,7 @@ TABLES = {
     ),
     "hashtags": "key, hashtag",
     "topics": "key, topic",
+    "tags": "key, tag",
     "sources": "key, source_id",
 }
 
@@ -27,7 +28,7 @@ def build_catalog(kb_dirs: dict[str, Path]) -> sqlite3.Connection:
     for kb, d in kb_dirs.items():
         for r in read_manifest(d):
             db.execute(
-                f"INSERT INTO videos VALUES ({','.join('?' * 23)})",
+                f"INSERT INTO videos VALUES ({','.join('?' * 24)})",
                 (
                     kb,
                     r.key,
@@ -57,6 +58,7 @@ def build_catalog(kb_dirs: dict[str, Path]) -> sqlite3.Connection:
             )
             db.executemany("INSERT INTO hashtags VALUES (?,?,?)", [(kb, r.key, h) for h in r.hashtags])
             db.executemany("INSERT INTO topics VALUES (?,?,?)", [(kb, r.key, t) for t in r.topics])
+            db.executemany("INSERT INTO tags VALUES (?,?,?)", [(kb, r.key, t) for t in r.tags])
             db.executemany("INSERT INTO sources VALUES (?,?,?)", [(kb, r.key, s) for s in r.sources])
     db.commit()
     db.execute("PRAGMA query_only = ON")

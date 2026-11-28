@@ -36,6 +36,7 @@ from mkb.core.types import (
     RelPath,
     Sha256,
     SourceId,
+    Tag,
     VideoId,
     VideoKey,
     video_key,
@@ -56,6 +57,7 @@ class _Src(Frozen):
     id: SourceId
     limit: int | None = Field(default=None, ge=1)
     since: date | None = None
+    tags: tuple[Tag, ...] = ()  # applied to every item collected from this source
 
 
 class CollectionSrc(_Src):
@@ -505,6 +507,24 @@ class VideoSummary(Frozen):
         "tutorial", "review", "news", "opinion", "story", "comedy", "demo", "interview", "other"
     ]
     language: LangCode = Field(description="BCP-47 code of the main spoken or written language.")
+    tags: tuple[Tag, ...] = Field(
+        default=(),
+        description="Tags from the vocabulary in the prompt, only when the prompt gives one; else empty.",
+    )
+
+    @model_validator(mode="after")
+    def _check_tags(self, info: ValidationInfo) -> Self:
+        """With context={"vocabulary": {group: tags}}: every tag must be in the vocabulary (none if empty)."""
+        ctx = info.context if isinstance(info.context, Mapping) else {}
+        vocab = ctx.get("vocabulary")
+        if not isinstance(vocab, Mapping):
+            return self
+        allowed = {t for group in vocab.values() for t in group}  # pyright: ignore[reportUnknownVariableType]
+        if bad := sorted(set(self.tags) - allowed):
+            raise ValueError(
+                f"tags {bad} are not in the vocabulary {sorted(allowed) or '(none: leave tags empty)'}"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_against_timeline(self, info: ValidationInfo) -> Self:
@@ -595,6 +615,7 @@ class VideoRecord(Frozen):
     scenes: tuple[SceneCut, ...] = ()
     observations: FrameObservations | None = None
     summary: VideoSummary | None = None
+    tags: tuple[Tag, ...] = ()  # resolved: source tags + summary tags (KBCfg.tags_for)
     provenance: Provenance
 
     def note_relpath(self) -> str:
@@ -643,6 +664,7 @@ class ManifestRow(Frozen):
     language: LangCode | None
     title: str | None
     topics: tuple[str, ...]
+    tags: tuple[Tag, ...] = ()
     content_type: str | None
     fingerprints: Mapping[str, Fingerprint]
 
@@ -674,6 +696,7 @@ class ManifestRow(Frozen):
             language=(s.language if s else None) or record.transcript.language,
             title=s.title if s else None,
             topics=s.topics if s else (),
+            tags=record.tags,
             content_type=s.content_type if s else None,
             fingerprints=dict(sorted(record.provenance.fingerprints.items())),
         )
@@ -787,6 +810,7 @@ class KbSnapshot(Frozen):
     source_ids: tuple[SourceId, ...]
     records: tuple[VideoRecord, ...]
     statuses: Mapping[str, Status] = {}
+    tag_groups: Mapping[str, tuple[Tag, ...]] = {}
 
 
 class RunReport(Frozen):

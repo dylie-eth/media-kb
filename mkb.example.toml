@@ -49,3 +49,15 @@ max_attempts          = 5
 #   id   = "my-saved"
 #   kind = "saved"                 # or "liked"; uses network.cookies_file
 #   user = "@your_collector_account"
+
+# Optional tags: a vocabulary per KB (group = allowed tags) and seed tags per source.
+# The summary step returns tags from the vocabulary; seeds only seed it. See README "Tags".
+# [kbs.food.tags]
+# kind = ["recipe", "hack", "tip"]
+# meal = ["breakfast", "snack", "dessert", "sauce", "creami", "drink"]
+#
+#   [[kbs.food.sources]]
+#   id   = "breakfast-recipes"
+#   kind = "collection"
+#   url  = "https://www.tiktok.com/@you/collection/Breakfast-Recipes-7498786323076844319"
+#   tags = ["recipe", "breakfast"]

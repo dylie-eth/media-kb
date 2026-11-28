@@ -41,10 +41,15 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
     creators/
       index.md
       <handle>.md          # type: Creator; one page per creator, links to notes/<handle>/
+    tags/
+      index.md
+      <tag>.md             # type: Index; notes with the tag (also vocabulary tags with none)
     syntheses/
       index.md
       <YYYY-MM-DD>-<slug>.md   # type: Synthesis; written by you or the ask skill
 ```
+
+Note frontmatter `tags` holds the curated tags only (see Tags in the README). Raw hashtags stay in `x-mkb-media.hashtags`. Tag pages are fully generated, with no human regions.
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 

@@ -242,6 +242,15 @@
     "status": {
       "$ref": "#/$defs/Status"
     },
+    "tags": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
     "title": {
       "anyOf": [
         {

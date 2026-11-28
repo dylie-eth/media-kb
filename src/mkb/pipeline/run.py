@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
@@ -76,6 +77,7 @@ from mkb.kb.render import (
 from mkb.kb.write import KbWriter
 from mkb.llm.localserver import LocalServer
 from mkb.pipeline.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
+from mkb.pipeline.tags import retag, source_tags
 from mkb.runtime.lanes import Lanes
 from mkb.runtime.pacing import Breaker, Pacer
 from mkb.state.store import StateStore
@@ -272,6 +274,17 @@ class Run:
                 0
             ][0]
 
+    def _retag(self) -> None:
+        """Config tags changed, or an item was seen in another source: rewrite the affected notes."""
+        cfg = self.settings.kb(self.kb)
+        stale = [
+            new
+            for r in read_records(self.kb_dir)
+            if (new := retag(cfg, self.store, self.kb, r)).tags != r.tags
+        ]
+        written = self.writer.apply([c for r in stale for c in (render_note(r, self.kb), render_sidecar(r))])
+        self.changed += written.written
+
     def _apply_renames(self) -> None:
         changed = relocate_by_uid(self.kb_dir, self.seen_creators)
         if not changed:
@@ -371,8 +384,8 @@ class Run:
         dest = self.kb_dir / rec.sidecar_relpath()
         if old is not None and old.resolve() != dest.resolve():
             move_note_pair(old, dest)
-        note = render_note(rec, self.kb)
-        report = self.writer.apply([note, render_sidecar(rec)])
+        rec = retag(self.settings.kb(self.kb), self.store, self.kb, rec)
+        report = self.writer.apply([render_note(rec, self.kb), render_sidecar(rec)])
         self.changed += report.written
         return sha256_file(self.kb_dir / rec.note_relpath())
 
@@ -593,8 +606,20 @@ class Run:
             return None, None
         self._check_budget()
         llm = self.p.llm("summary")
+        cfg = self.settings.kb(self.kb)
         try:
-            done = await self.lanes.run(llm.lane, summarize, llm, rec.meta, rec.transcript, tl)
+            done = await self.lanes.run(
+                llm.lane,
+                partial(
+                    summarize,
+                    vocabulary=cfg.tags,
+                    source_tags=source_tags(cfg, self.store, self.kb, rec),
+                ),
+                llm,
+                rec.meta,
+                rec.transcript,
+                tl,
+            )
         except ItemError as e:
             log.warning("summary failed (%s): %s", type(e).__name__, e)
             return None, None
@@ -698,10 +723,12 @@ class Run:
             source_ids=tuple(s.id for s in cfg.sources),
             records=tuple(recs),
             statuses=statuses,
+            tag_groups=cfg.tags,
         )
 
     def finalize(self, *, wiki_llm: bool) -> KbSnapshot:
         self._apply_renames()
+        self._retag()
         snap = self.snapshot()
         rows = [
             ManifestRow.project(
@@ -838,10 +865,14 @@ def _llm_ok(settings: Settings, secrets: Secrets, providers: Providers) -> bool:
 
 
 def render_all(kb: str, settings: Settings) -> int:
-    """`mkb render`: re-render every note from sidecars (no network, no models)."""
+    """`mkb render`: re-resolve tags and re-render every note from sidecars (no network, no models)."""
     kb_dir = settings.kb_dir(kb)
     writer = KbWriter(kb_dir, utcnow())
-    recs = read_records(kb_dir)
+    store = StateStore(settings.project.state_dir / "mkb.db")
+    try:
+        recs = [retag(settings.kb(kb), store, kb, r) for r in read_records(kb_dir)]
+    finally:
+        store.close()
     report = writer.apply([c for r in recs for c in (render_note(r, kb), render_sidecar(r))])
     return len(report.written)
 

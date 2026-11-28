@@ -29,7 +29,7 @@ mkb fill pending --kb <kb> --stage summary --json
 mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 ```
 
-Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links in `resources` (`url`, `note`) and in the prose. Quotes must be verbatim speech.
+Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return `tags` for each group that applies. Add a tag the collections missed, correct a wrong one, and keep the seed when it fits. `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any cached creator enrichment. Put relevant found links in `resources` (`url`, `note`) and in the prose. Quotes must be verbatim speech.
 
 ## Wiki
 

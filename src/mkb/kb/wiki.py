@@ -73,6 +73,8 @@ def synthesis_user_prompt(name: str, members: Sequence[VideoRecord]) -> str:
             f"- id: {r.attribution.video_id} | {r.attribution.creator.handle} | "
             f"{r.attribution.posted_at.date().isoformat()}\n  summary: {s.summary}"
         )
+        if r.tags:
+            lines.append(f"  tags: {', '.join(r.tags)}")
         lines += [f"  point ({p.at:.0f}s): {p.text}" for p in s.key_points]
         lines += [f"  claim ({c.at:.0f}s, {c.kind}): {c.text}" for c in s.claims]
     lines.append("</videos>")
@@ -200,7 +202,43 @@ class MkbCompiler:
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
         changes += self._indexes(kb, kb_dir, by_creator, topics, names)
+        changes += self._tag_pages(kb)
         return tuple(changes)
+
+    def _tag_pages(self, kb: KbSnapshot) -> list[FileChange]:
+        """wiki/tags/<tag>.md for every tag in use or in the vocabulary, plus wiki/tags/index.md. Fully
+        generated: no human regions."""
+        by_tag: dict[str, list[VideoRecord]] = {t: [] for ts in kb.tag_groups.values() for t in ts}
+        for r in kb.records:
+            for t in r.tags:
+                by_tag.setdefault(t, []).append(r)
+        if not by_tag:
+            return []
+        group_of = {t: g for g, ts in kb.tag_groups.items() for t in ts}
+        stamp = {"by": f"mkb/{__version__}", "at": GENERATED_AT}
+        changes: list[FileChange] = []
+        for tag, members in by_tag.items():
+            extra: dict[str, Any] = {"members": len(members)}
+            if tag in group_of:
+                extra["group"] = group_of[tag]
+            fm = {
+                "type": "Index",
+                "title": tag,
+                "description": f"Notes tagged {tag}.",
+                "generated": stamp,
+                "x-mkb-wiki": extra,
+            }
+            body = _table(members, "..") if members else "*No notes yet.*"
+            text = f"---\n{dump_yaml(fm)}---\n\n# {tag}\n\n{body}\n"
+            changes.append(FileChange(path=f"wiki/tags/{tag}.md", content=text.encode(), kind="wiki"))
+        sections = kb.tag_groups or {"": tuple(sorted(by_tag))}
+        lines = ["# Tags", ""]
+        for group, tags in sections.items():
+            lines += [f"## {group}", ""] if group else []
+            lines += [f"* [{t}]({t}.md) - {len(by_tag[t])} notes" for t in tags]
+            lines.append("")
+        changes.append(FileChange(path="wiki/tags/index.md", content="\n".join(lines).encode(), kind="wiki"))
+        return changes
 
     def _topic(
         self, kb_dir: Path, slug: str, name: str, members: list[VideoRecord], llm: Llm | None
@@ -313,6 +351,7 @@ class MkbCompiler:
         creator_rows = sorted(creators.items(), key=lambda kv: (-len(kv[1]), kv[0]))
         none_topics = "*None yet (needs 2+ videos per topic).*"
         none_creators = "*None yet.*"
+        has_tags = bool(kb.tag_groups) or any(r.tags for r in kb.records)
 
         def topic_line(slug: str, members: list[VideoRecord], prefix: str) -> str:
             title = names[slug].most_common(1)[0][0].capitalize()
@@ -334,6 +373,7 @@ class MkbCompiler:
             + "\n\n## Creators\n\nSee [all creators](creators/index.md).\n\n"
             + (chr(10).join(creator_line(s, m, "creators/") for s, m in creator_rows) or none_creators)
             + "\n\n## Syntheses\n\nSaved answers live in [syntheses/](syntheses/index.md).\n"
+            + ("\n## Tags\n\nSee [all tags](tags/index.md).\n" if has_tags else "")
         )
         return [
             FileChange(path="wiki/index.md", content=wiki.encode(), kind="wiki"),

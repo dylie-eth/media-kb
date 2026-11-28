@@ -71,7 +71,7 @@ class QmdIndex:
                 "context",
                 "add",
                 f"qmd://{kb}/wiki",
-                "Compiled pages: creators, topics, syntheses",
+                "Compiled pages: creators, topics, tags, syntheses",
                 timeout=60,
             )
         self._qmd("update", timeout=1800)

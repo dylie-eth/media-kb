@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Self
@@ -25,7 +25,7 @@ from pydantic_settings import (
 
 from mkb.core.errors import ConfigError, PolicyError
 from mkb.core.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
-from mkb.core.types import KbName, LlmRole, LlmTarget, SttBackend, VisionTarget, WikiTarget
+from mkb.core.types import KbName, LlmRole, LlmTarget, SttBackend, Tag, VisionTarget, WikiTarget
 
 
 class Section(BaseModel):
@@ -93,6 +93,33 @@ class KBCfg(Section):
     title: str
     description: str = ""
     sources: tuple[SourceSpec, ...] = Field(min_length=1)
+    tags: Mapping[Tag, tuple[Tag, ...]] = {}  # optional vocabulary: group -> allowed tags
+
+    @model_validator(mode="after")
+    def _vocabulary(self) -> Self:
+        allowed = [t for group in self.tags.values() for t in group]
+        if len(allowed) != len(set(allowed)):
+            raise ValueError("tags: a tag may belong to one group only")
+        if self.tags:
+            for s in self.sources:
+                if bad := sorted(set(s.tags) - set(allowed)):
+                    raise ValueError(f"source {s.id!r} has tags outside the vocabulary: {', '.join(bad)}")
+        return self
+
+    def source_tags(self, source_ids: Collection[str]) -> tuple[Tag, ...]:
+        """Union of the tags of the sources an item was seen in."""
+        return tuple(sorted({t for s in self.sources if s.id in source_ids for t in s.tags}))
+
+    def tags_for(self, source_ids: Collection[str], summary_tags: Sequence[Tag] = ()) -> tuple[Tag, ...]:
+        """Final tags. Without a vocabulary: the source tags. With one, per group: the summary's tags
+        in that group when it has any (they replace the source tags), else the source tags."""
+        source = self.source_tags(source_ids)
+        if not self.tags:
+            return source
+        final: set[Tag] = set()
+        for group in self.tags.values():
+            final |= {t for t in summary_tags if t in group} or {t for t in source if t in group}
+        return tuple(sorted(final))
 
 
 class Settings(BaseSettings):

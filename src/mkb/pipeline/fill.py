@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
-from mkb.core.config import Secrets, Settings
+from mkb.core.config import KBCfg, Secrets, Settings
 from mkb.core.errors import ConfigError
 from mkb.core.fsutil import sha256_file
 from mkb.core.models import (
@@ -20,8 +21,9 @@ from mkb.core.models import (
 )
 from mkb.core.paths import MediaStore, find_sidecar
 from mkb.core.status import Status
-from mkb.core.types import Gap, utcnow
+from mkb.core.types import Gap, Tag, utcnow
 from mkb.extract.prompts import env
+from mkb.extract.summarize import user_prompt
 from mkb.kb.manifest import read_records
 from mkb.kb.render import render_manifest, render_note, render_sidecar, timeline_of
 from mkb.kb.wiki import (
@@ -33,6 +35,7 @@ from mkb.kb.wiki import (
     topic_inputs_sha,
 )
 from mkb.kb.write import KbWriter
+from mkb.pipeline.tags import retag, source_tags
 from mkb.state.store import StateStore
 
 type Stage = Literal["visual", "summary", "wiki"]
@@ -58,19 +61,26 @@ def _system(stage: Stage) -> str:
     return env().get_template(name).render()
 
 
-def _user(stage: Literal["visual", "summary"], rec: VideoRecord, *, enrichment: str = "") -> str:
-    if stage == "visual":
-        return env().get_template("observe_user.md.j2").render(meta=rec.meta, frames=rec.frames)
-    return (
-        env()
-        .get_template("summary_user.md.j2")
-        .render(meta=rec.meta, transcript=rec.transcript, timeline=timeline_of(rec), enrichment=enrichment)
+def _summary_user(rec: VideoRecord, enrichment: str, cfg: KBCfg, src_tags: tuple[Tag, ...]) -> str:
+    return user_prompt(
+        rec.meta,
+        rec.transcript,
+        timeline_of(rec),
+        enrichment=enrichment,
+        vocabulary=cfg.tags,
+        source_tags=src_tags,
     )
 
 
-def _schema(stage: Stage) -> dict[str, Any]:
+def _schema(stage: Stage, vocabulary: Mapping[str, Sequence[str]] = {}) -> dict[str, Any]:
+    """The model's JSON schema; for summaries, `tags` is narrowed to this KB's vocabulary."""
     model = {"visual": FrameObservations, "summary": VideoSummary, "wiki": Synthesis}[stage]
-    return model.model_json_schema()
+    schema = model.model_json_schema()
+    if stage == "summary":
+        tags = schema["properties"]["tags"]
+        allowed = sorted({t for group in vocabulary.values() for t in group})
+        tags.update({"items": {"type": "string", "enum": allowed}} if allowed else {"maxItems": 0})
+    return schema
 
 
 def _pending_wiki(kb: str, settings: Settings) -> dict[str, Any]:
@@ -105,16 +115,23 @@ def pending(kb: str, settings: Settings, stage: Stage) -> dict[str, Any]:
         recs = [r for r in recs if Gap.SUMMARY in r.gaps() and Gap.VISUAL not in r.gaps()]
     store = MediaStore(settings.kb_dir(kb))
     kb_dir = settings.kb_dir(kb)
+    cfg = settings.kb(kb)
+    state = StateStore(settings.project.state_dir / "mkb.db")
     items: list[dict[str, Any]] = []
     for r in recs:
         enrichment = creator_enrichment(kb_dir, r.attribution.creator.slug) if stage == "summary" else ""
+        user = (
+            _summary_user(r, enrichment, cfg, source_tags(cfg, state, kb, r))
+            if stage == "summary"
+            else env().get_template("observe_user.md.j2").render(meta=r.meta, frames=r.frames)
+        )
         item: dict[str, Any] = {
             "key": r.key,
             "video_id": r.attribution.video_id,
             "note_path": r.note_relpath(),
             "sidecar_path": r.sidecar_relpath(),
             "creator_profile_url": r.attribution.creator.profile_url,
-            "user": _user(stage, r, enrichment=enrichment),
+            "user": user,
         }
         if enrichment:
             item["creator_enrichment"] = enrichment
@@ -130,7 +147,8 @@ def pending(kb: str, settings: Settings, stage: Stage) -> dict[str, Any]:
                 for i, f in enumerate(r.frames)
             ]
         items.append(item)
-    return {"stage": stage, "system": _system(stage), "schema": _schema(stage), "items": items}
+    state.close()
+    return {"stage": stage, "system": _system(stage), "schema": _schema(stage, cfg.tags), "items": items}
 
 
 def _attach_visual(
@@ -172,10 +190,11 @@ def _attach_summary(
 def _write(kb: str, settings: Settings, rec: VideoRecord) -> VideoRecord:
     kb_dir = settings.kb_dir(kb)
     writer = KbWriter(kb_dir, utcnow())
-    writer.apply([render_note(rec, kb), render_sidecar(rec)])
-    recs = read_records(kb_dir)
     store = StateStore(settings.project.state_dir / "mkb.db")
     try:
+        rec = retag(settings.kb(kb), store, kb, rec)
+        writer.apply([render_note(rec, kb), render_sidecar(rec)])
+        recs = read_records(kb_dir)
         statuses = {i.key: i.status for i in store.items(kb)}
         item = store.get(kb, rec.key)
         sha = sha256_file(kb_dir / rec.note_relpath())
@@ -241,6 +260,8 @@ def put(kb: str, settings: Settings, secrets: Secrets, stage: Stage, video_id: s
         return rec
     if Gap.VISUAL in rec.gaps():
         raise ConfigError(f"{video_id} still has a visual gap; fill visuals before the summary")
-    summary = VideoSummary.model_validate_json(raw, context={"timeline": timeline_of(rec)})
+    summary = VideoSummary.model_validate_json(
+        raw, context={"timeline": timeline_of(rec), "vocabulary": settings.kb(kb).tags}
+    )
     rec = _attach_summary(rec, summary, tool, fingerprint=fps["summary"], run_id=run_id)
     return _write(kb, settings, rec)
