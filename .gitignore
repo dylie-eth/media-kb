@@ -1,6 +1,6 @@
 # never commit: state, temp media, local index, secrets, cookies
-state/
-tmp/
+/state/
+/tmp/
 .qmd/
 .env
 .env.*
@@ -35,4 +35,4 @@ build/
 .pytest_cache/
 .ruff_cache/
 # STT / HF weights (not a dot-cache: survives box replacement)
-model-cache/
+/model-cache/

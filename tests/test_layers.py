@@ -116,3 +116,14 @@ def test_one_default_provider_per_kind() -> None:
     kinds = {k for k, _ in PROVIDERS}
     for kind in kinds - {"collector", "downloader"}:
         assert (kind, "default") in PROVIDERS, kind
+
+
+def test_no_package_file_is_gitignored() -> None:
+    """hatchling leaves gitignored files out of the wheel, so an ignored module would break `uv tool install`."""
+    import subprocess
+
+    files = [str(p) for p in SRC.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    r = subprocess.run(["git", "check-ignore", *files], cwd=SRC, capture_output=True, text=True, check=False)
+    if r.returncode == 128:
+        pytest.skip("not a git checkout")
+    assert not r.stdout.strip(), f"gitignored package files: {r.stdout}"
