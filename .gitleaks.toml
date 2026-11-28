@@ -1,0 +1,23 @@
+# Defaults plus what they miss: TikTok cookie values and OpenRouter keys.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tiktok-sessionid"
+description = "TikTok session cookie (header, key=value, or Netscape cookie jar)"
+regex = '''(?i)\bsessionid(?:_ss)?["'\s=:]+([a-f0-9]{32})\b'''
+secretGroup = 1
+keywords = ["sessionid"]
+
+[[rules]]
+id = "tiktok-mstoken"
+description = "TikTok msToken cookie"
+regex = '''\bmsToken["'\s=:]+([A-Za-z0-9_=-]{40,})'''
+secretGroup = 1
+keywords = ["mstoken"]
+
+[[rules]]
+id = "openrouter-api-key"
+description = "OpenRouter API key"
+regex = '''\bsk-or-v1-[A-Za-z0-9]{32,}\b'''
+keywords = ["sk-or-v1-"]

@@ -9,6 +9,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -20,10 +25,8 @@ jobs:
       - name: qmd
         run: npm install -g @tobilu/qmd
       - run: uv sync --group dev --python 3.12
-      - name: Guard (no media, cookies, keys)
-        run: git ls-files -z | xargs -0 python3 scripts/guard.py
-      - run: uv run ruff check
-      - run: uv run ruff format --check
+      - name: Hooks (no media or cookies, ruff)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
       - run: uv run pyright
       - name: Tests (offline; mac and live markers excluded)
         run: uv run pytest -q

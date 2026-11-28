@@ -221,24 +221,3 @@ def test_media_store_put_and_drop_frames_leaves_the_video(tmp_path: Path) -> Non
     store.drop_frames("7300000000000000001")
     assert store.find_frames("7300000000000000001") is None
     assert (tmp_path / "media/fitcoach/7300000000000000001.mp4").is_file()
-
-
-def test_guard_skips_gitignored_media_but_blocks_tracked(tmp_path: Path) -> None:
-    import subprocess
-    import sys
-
-    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
-    (tmp_path / ".gitignore").write_text("kbs/**/media/\n*.mp4\n")
-    media = tmp_path / "kbs/demo/media/fitcoach/1.mp4"
-    media.parent.mkdir(parents=True)
-    media.write_bytes(b"x")
-    guard = Path(__file__).resolve().parents[1] / "scripts" / "guard.py"
-
-    def run_guard(path: Path) -> int:
-        return subprocess.run(
-            [sys.executable, str(guard), str(path)], check=False, cwd=tmp_path, capture_output=True
-        ).returncode
-
-    assert run_guard(media) == 0
-    subprocess.run(["git", "add", "-f", "--", str(media)], cwd=tmp_path, check=True, capture_output=True)
-    assert run_guard(media) == 1

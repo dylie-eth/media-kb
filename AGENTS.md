@@ -4,7 +4,7 @@ This repo turns TikTok collections into private, queryable knowledgebases. Code 
 
 ## What matters most
 
-1. **Keep media, never commit it.** Videos live at `media/<handle>/<id>.<ext>` under the KB bundle (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks committed media; `mkb validate` allows media only under `media/`.
+1. **Keep media, never commit it.** Videos live at `media/<handle>/<id>.<ext>` under the KB bundle (`MediaStore`, gitignored). A later run reuses the file even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. pre-commit blocks committed media, cookie jars, `.env` files, and secrets; `mkb validate` allows media only under `media/`.
 2. **Attribution on everything.** Every claim traces to a video note: `@creator, YYYY-MM-DD, m:ss` and the canonical URL.
 3. **Pydantic models are the only schema** (`src/mkb/models.py`). Frontmatter, sidecars, manifest rows, qmd metadata, and `schemas/*.json` are generated from them.
 4. **Config is layered.** Defaults, then the user file, then `./mkb.toml`, then `./mkb.local.toml`, then `MKB_*` env. The example is `mkb.example.toml`. Details are in the README Config section. Secrets only in `.env`.
@@ -38,7 +38,7 @@ Scoped `AGENTS.md` files (and a `CLAUDE.md` that points at them) live next to th
 
 - Setup: `uv sync --extra mac --group dev` (or `--extra linux` on this VM) · `npm i -g @tobilu/qmd` · `uv tool install gallery-dl` · `mkb doctor`
 - Inspect: `mkb status` · `validate` · `retry` · `search` · `ask` · `sql` · `render` · `fill pending` / `fill put` (`--stage visual|summary|wiki`)
-- Before committing: `uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest`
+- Before committing: `uv run pre-commit run --all-files && uv run pyright && uv run pytest`
 
 ## Do and don't
 

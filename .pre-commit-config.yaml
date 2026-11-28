@@ -1,4 +1,12 @@
 repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
@@ -7,11 +15,12 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
-      - id: mkb-guard
-        name: no media, cookies, .env or keys
-        entry: python3 scripts/guard.py
-        language: system
-        exclude: ^scripts/guard\.py$
+      - id: no-media-cookies-env
+        name: no media, cookie jars or .env files
+        entry: Media, cookie jars and .env files are never committed. Unstage it.
+        language: fail
+        files: (?i)\.(mp4|m4a|mp3|webm|mov|mkv|wav|part|jpe?g|png|webp|gif)$|(^|/)cookies[^/]*\.txt$|\.cookies$|(^|/)\.env(\..+)?$
+        exclude: (^|/)\.env\.example$
       - id: mkb-validate
         name: mkb validate changed KBs
         entry: bash -c 'for kb in $(git diff --cached --name-only -- kbs | cut -d/ -f2 | sort -u); do uv run mkb validate "$kb" || exit 1; done'

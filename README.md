@@ -144,7 +144,7 @@ The path rules live in [docs/layout.md](docs/layout.md). `src/mkb/paths.py` is t
 
 - Put `MKB_OPENROUTER_API_KEY` in `.env` only. It is a `SecretStr`, and logs redact it.
 - Hosted calls go to OpenRouter with `provider.zdr = true`. The model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`).
-- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `<kbs_dir>/<kb>/media/` and gitignored. `scripts/guard.py` blocks a media file that is tracked or staged; `mkb validate` allows media only under `media/`.
+- Do not commit media, `.env`, cookies, `state/`, `tmp/`, or `.qmd/`. Videos are kept under `<kbs_dir>/<kb>/media/` and gitignored. pre-commit (gitleaks plus a media/cookie/`.env` filename check, config in `.pre-commit-config.yaml` and `.gitleaks.toml`) blocks them; `mkb validate` allows media only under `media/`.
 - Do not use your main TikTok account's cookies.
 
 ## Agents and skills
@@ -159,9 +159,9 @@ pstack is declared for this repo in [`.claude/settings.json`](.claude/settings.j
 
 ```bash
 uv sync --group dev
-uv run ruff check && uv run ruff format --check && uv run pyright && uv run pytest
+uv run pre-commit install
+uv run pre-commit run --all-files && uv run pyright && uv run pytest
 uv run pytest -m mac      # on the Mac: real MLX models
-pre-commit install
 ```
 
 Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.

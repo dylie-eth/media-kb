@@ -43,7 +43,7 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 
-Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a later run, even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. `scripts/guard.py` blocks a media file that is tracked or staged.
+Videos live at `media/<handle>/<id>.<ext>` (gitignored) and are reused on a later run, even if the note is gone. Frames and extracted audio stay under `tmp/` and are deleted after the note is written. pre-commit blocks staged media files.
 
 ## Grouping
 
