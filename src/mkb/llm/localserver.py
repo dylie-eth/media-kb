@@ -33,7 +33,7 @@ class LocalServer:
 
     def __enter__(self) -> LocalServer:
         if _listening(self.port):
-            return self  # Dylan's long-lived server: use it, leave it running
+            return self  # already-running server: use it, leave it running
         if shutil.which("mlx_vlm.server") is None and sys.platform != "darwin":
             raise ProviderUnavailable("the local llm target needs Apple Silicon + the mac extra (mlx-vlm)")
         self.log_path.parent.mkdir(parents=True, exist_ok=True)

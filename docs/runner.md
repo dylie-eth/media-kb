@@ -1,10 +1,10 @@
-# Running `mkb` on the Grok Bot VM
+# Running `mkb` on a Linux CPU VM
 
 This box is Linux, shared, and typically CPU-only. Mac remains the default for MLX STT and local vision. Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Vision is `external`: the pipeline keeps scene frames (or every slideshow image) and the runner's subagents caption them. Summaries are filled the same way after visuals.
 
 ## Setup
 
-From `/workspace/media-kb`:
+From the repo root:
 
 ```bash
 uv sync --extra linux --group dev
@@ -33,7 +33,7 @@ summarize = false             # runner fills summaries after visuals
 
 Bundles live under `project.kbs_dir` (default `kbs/` in this repo). To use a separate data repo, set `kbs_dir` in `mkb.local.toml`. Details are in `docs/layout.md`.
 
-`/workspace` survives box replacement except for directories named `dist`, `build`, `out`, `coverage`, `target`, or a dot-cache such as `.cache` / `.next`. Faster-whisper weights go to `model-cache/` (gitignored, not a dot-cache) so they are not wiped. If that directory is missing after a replacement, the model is downloaded again.
+On an ephemeral VM, keep model weights in `model-cache/` (gitignored, not a dot-cache). Directories named `dist`, `build`, `out`, `coverage`, `target`, or a dot-cache such as `.cache` or `.next` may be wiped on a reset. If `model-cache/` is missing after a reset, the model is downloaded again.
 
 ## Run
 

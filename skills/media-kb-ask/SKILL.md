@@ -1,6 +1,6 @@
 ---
 name: media-kb-ask
-description: Answer questions from a media-kb knowledgebase (TikTok collections turned into OKF markdown). Use when Dylan asks what his saved or collected videos say about something, wants counts or rankings across a KB, or wants a cited summary.
+description: Answer questions from a media-kb knowledgebase (TikTok collections turned into OKF markdown). Use when the user asks what saved or collected videos say about something, wants counts or rankings across a KB, or wants a cited summary.
 ---
 
 # Ask a media KB

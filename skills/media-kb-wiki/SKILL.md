@@ -1,6 +1,6 @@
 ---
 name: media-kb-wiki
-description: Compile or improve the wiki layer (topics, creators, syntheses) of a media-kb knowledgebase. Use after new videos are added, when Dylan asks for a topic overview, or when topic pages look duplicated or thin.
+description: Compile or improve the wiki layer (topics, creators, syntheses) of a media-kb knowledgebase. Use after new videos are added, when the user asks for a topic overview, or when topic pages look duplicated or thin.
 ---
 
 # Maintain the compiled wiki

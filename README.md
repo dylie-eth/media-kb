@@ -156,6 +156,6 @@ Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering,
 
 - [docs/layout.md](docs/layout.md): KB output paths
 - [docs/architecture.md](docs/architecture.md): pipeline, states, and privacy, in short
-- [docs/runner.md](docs/runner.md): Linux / this VM, `llm.vision = "external"`, and `mkb fill`
+- [docs/runner.md](docs/runner.md): Linux CPU VM, `llm.vision = "external"`, and `mkb fill`
 - [skills/run/SKILL.md](skills/run/SKILL.md): collection, enrichment, and fill playbook
 - [AGENTS.md](AGENTS.md): how to change the code
