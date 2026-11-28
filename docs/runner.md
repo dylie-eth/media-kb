@@ -6,7 +6,7 @@ Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Visio
 
 ## Setup
 
-Install with `uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"`, then from the data directory:
+Install with `uv tool install "mkb[linux] @ git+https://github.com/dylie-eth/media-kb@main"`. From a checkout, use `uv sync --extra linux` and `uv run --no-sync mkb …` (a plain `uv run` drops the extra). Then from the data directory:
 
 ```bash
 npm i -g @tobilu/qmd          # Node >= 22
@@ -28,7 +28,7 @@ wiki      = "openrouter"
 summarize = false             # runner fills summaries after visuals
 ```
 
-`mkb doctor` must show the active STT backend, `vision external`, `summarize off`, and (if a hosted role is used) whether the OpenRouter key is set.
+`mkb doctor` must show `stt yes` with the backend actually importable, `vision external`, `summarize off`, and (if a hosted role is used) whether the OpenRouter key is set.
 
 ## Knowledgebases
 

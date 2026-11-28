@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from mkb.core.errors import ErrorClass, RunActive
+from mkb.core.fsutil import scratch_root
 from mkb.core.models import CollectionRef, Cursor, Discovered, ItemState, RunReport
 from mkb.core.status import Status, check_transition
 from mkb.core.types import Gap, RunId, new_run_id, utcnow
@@ -81,10 +82,13 @@ class StateStore:
             os.close(fd)
 
     def recover(self, tmp_dir: Path) -> int:
-        """Run start (and end) is recovery: delete temp media, put `processing` rows back to pending."""
-        if tmp_dir.exists():
-            for child in tmp_dir.iterdir():
-                shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink()
+        """Run start (and end): drop tmp/mkb/ scratch; put `processing` rows back to pending.
+
+        Other files in tmp/ (runner fill output, locks) are left alone.
+        """
+        scratch = scratch_root(tmp_dir)
+        if scratch.exists():
+            shutil.rmtree(scratch, ignore_errors=True)
         cur = self._db.execute(
             "UPDATE videos SET status='pending', updated_at=? WHERE status='processing'", (_iso(utcnow()),)
         )

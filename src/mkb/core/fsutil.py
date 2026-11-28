@@ -77,15 +77,23 @@ def split_frontmatter(text: str) -> tuple[dict[str, object], str]:
     return {str(k): v for k, v in loaded.items()}, text[end + 5 :]
 
 
+SCRATCH = "mkb"  # reserved under project.tmp_dir; recover wipes only this tree
+
+
+def scratch_root(tmp_dir: Path) -> Path:
+    """mkb run scratch: tmp/mkb/. Runner files in tmp/ stay put."""
+    return tmp_dir / SCRATCH
+
+
 class Workspace:
-    """One temp dir per video: tmp/<run_id>/<platform>_<video_id>/. Removed on exit, always."""
+    """One temp dir per video: tmp/mkb/<run_id>/<platform>_<video_id>/. Removed on exit, always."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
 
     @classmethod
     def create(cls, tmp_root: Path, run_id: str, key: str) -> Self:
-        return cls(tmp_root / run_id / key.replace(":", "_"))
+        return cls(scratch_root(tmp_root) / run_id / key.replace(":", "_"))
 
     def file(self, name: str) -> Path:
         p = (self.path / name).resolve()

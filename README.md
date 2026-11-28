@@ -168,11 +168,15 @@ Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`) with
 ## Development
 
 ```bash
-uv sync --group dev
-uv run pre-commit install
-uv run pre-commit run --all-files && uv run pyright && uv run pytest
-uv run pytest -m mac      # on the Mac: real MLX models
+# Linux needs the linux extra (faster-whisper). A plain `uv run` re-syncs without
+# extras and uninstalls it, so sync once, then run with --no-sync:
+uv sync --group dev --extra linux    # on a Mac: --extra mac
+uv run --no-sync pre-commit install
+uv run --no-sync pre-commit run --all-files && uv run --no-sync pyright && uv run --no-sync pytest
+uv run --no-sync pytest -m mac       # on the Mac: real MLX models
 ```
+
+`mkb doctor` import-checks the STT backend. If `stt` is no after a `uv run`, re-sync the extra and use `--no-sync` (or `uv run --extra linux …`). A `uv tool install` with `[linux]` or `[mac]` is not affected.
 
 Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.
 

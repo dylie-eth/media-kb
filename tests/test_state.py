@@ -117,8 +117,13 @@ def test_recover_returns_processing_items_and_clears_tmp(tmp_path: Path) -> None
     store.upsert_discovered(KB, [disc(1)])
     (item,) = store.next_batch(KB, 5, datetime.now(UTC))
     store.transition(item, Status.PROCESSING)
-    (tmp_path / "tmp" / "run" / "x").mkdir(parents=True)
-    assert store.recover(tmp_path / "tmp") == 1
+    tmp = tmp_path / "tmp"
+    (tmp / "mkb" / "run" / "x").mkdir(parents=True)
+    (tmp / "fill-out").mkdir()
+    (tmp / "fill-out" / "item.json").write_text("{}")
+    (tmp / "food-put.lock").write_text("1")
+    assert store.recover(tmp) == 1
     assert store.counts(KB) == {"pending": 1}
-    assert not any((tmp_path / "tmp").iterdir())
+    assert not (tmp / "mkb").exists()
+    assert (tmp / "food-put.lock").is_file() and (tmp / "fill-out" / "item.json").is_file()
     store.close()

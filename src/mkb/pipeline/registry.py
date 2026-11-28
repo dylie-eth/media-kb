@@ -87,6 +87,7 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
         path = shutil.which(binary)
         out.append(ProviderStatus(binary, path is not None, path or "not on PATH"))
     backend = settings.stt.resolved()
+    imported: dict[str, bool] = {}
     for mod, why in (
         ("yt_dlp", "downloads"),
         ("onnxruntime", "speech gate"),
@@ -96,16 +97,21 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
     ):
         try:
             m = importlib.import_module(mod)
+            imported[mod] = True
             out.append(ProviderStatus(mod, True, f"{getattr(m, '__version__', 'installed')} ({why})"))
         except Exception:
+            imported[mod] = False
             out.append(ProviderStatus(mod, False, f"not importable ({why})"))
-    out.append(
-        ProviderStatus(
-            "stt",
-            True,
-            f"{backend} (stt.backend={settings.stt.backend}, model={settings.stt.model})",
+    stt_mod = "faster_whisper" if backend == "faster-whisper" else "mlx_audio"
+    stt_extra = "linux" if backend == "faster-whisper" else "mac"
+    stt_ok = imported[stt_mod]
+    stt_detail = f"{backend} (stt.backend={settings.stt.backend}, model={settings.stt.model})"
+    if not stt_ok:
+        stt_detail += (
+            f" — not importable; uv sync --extra {stt_extra}, then uv run --no-sync "
+            "(plain uv run drops extras)"
         )
-    )
+    out.append(ProviderStatus("stt", stt_ok, stt_detail))
     out.append(
         ProviderStatus(
             "summarize",
@@ -116,16 +122,13 @@ def available(settings: Settings, secrets: Secrets) -> list[ProviderStatus]:
         )
     )
     vis = settings.llm.vision
-    out.append(
-        ProviderStatus(
-            "vision",
-            True,
-            f"{vis}"
-            + (
-                " — notes keep a visual gap; see mkb fill pending --stage visual" if vis == "external" else ""
-            ),
-        )
-    )
+    vis_ok = imported["mlx_vlm"] if vis == "local" else True
+    vis_detail = f"{vis}"
+    if vis == "external":
+        vis_detail += " — notes keep a visual gap; see mkb fill pending --stage visual"
+    elif vis == "local" and not vis_ok:
+        vis_detail += " — not importable; uv sync --extra mac, then uv run --no-sync"
+    out.append(ProviderStatus("vision", vis_ok, vis_detail))
     wiki = settings.llm.wiki
     out.append(
         ProviderStatus(

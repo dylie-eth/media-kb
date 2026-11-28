@@ -50,6 +50,8 @@ Install as in the README, then from the data directory:
 mkb doctor
 ```
 
+From a git checkout on Linux, use `uv sync --extra linux` (and `--group dev` when developing), then `uv run --no-sync mkb …`. A plain `uv run mkb` re-syncs without the extra and uninstalls faster-whisper. `uv tool install "mkb[linux] @ …"` is not affected. On a Mac, use the `mac` extra the same way. `mkb doctor` must show `stt yes` with the backend actually importable.
+
 Example machine overlay (user file or `./mkb.local.toml`):
 
 ```toml
@@ -63,7 +65,9 @@ summarize = false
 wiki      = "external"            # optional; fill overviews yourself
 ```
 
-Doctor should show the STT backend, `vision external`, `summarize off`, and wiki target. An OpenRouter key is needed only for hosted roles that are actually on.
+Doctor should show `stt yes` for the configured backend, `vision external`, `summarize off`, and wiki target. An OpenRouter key is needed only for hosted roles that are actually on.
+
+Runner scratch (fill output, a put lock such as `tmp/<kb>-put.lock`) may live in `tmp/`. Keep it out of `tmp/mkb/`: mkb wipes that tree at the start and end of every run.
 
 ## Collect
 

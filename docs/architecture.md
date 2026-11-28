@@ -24,7 +24,7 @@ flowchart LR
   note --> index[qmd index]
 ```
 
-A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored). The `tmp/` workspace is still removed after the note is written.
+A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored). The `tmp/mkb/` workspace is still removed after the note is written.
 
 ## States
 

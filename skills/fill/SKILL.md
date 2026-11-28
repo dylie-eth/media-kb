@@ -1,6 +1,6 @@
 # Fill a visual, summary, or wiki gap
 
-The collection playbook (setup, enrichment, wiki, safety) is `skills/run/SKILL.md`. This skill is the payload contract. Visuals first, then summaries, then wiki. `mkb fill pending --stage summary` omits items that still have a visual gap.
+The collection playbook (setup, enrichment, wiki, safety) is `skills/run/SKILL.md`. This skill is the payload contract. Keep fill output and put locks in `tmp/`, but not under `tmp/mkb/` (mkb wipes that tree on every run). Visuals first, then summaries, then wiki. `mkb fill pending --stage summary` omits items that still have a visual gap.
 
 ## Visuals
 

@@ -349,3 +349,47 @@ def test_ytdlp_and_gallerydl_capture_caption_and_bio() -> None:
     )
     assert g.caption == "carousel caption" and g.creator is not None
     assert g.creator.bio == "x" and g.creator.bio_link == "https://linktr.ee/fit"
+
+
+# ---------------------------------------------------------------- doctor
+
+
+def test_doctor_stt_is_no_when_the_backend_is_not_importable(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib
+
+    from mkb.core.config import Secrets, Settings
+    from mkb.pipeline.registry import available
+
+    real = importlib.import_module
+
+    def fake(name: str, package: str | None = None) -> object:
+        if name in {"faster_whisper", "mlx_audio", "mlx_vlm"}:
+            raise ImportError(name)
+        return real(name, package)
+
+    monkeypatch.setattr("mkb.pipeline.registry.importlib.import_module", fake)
+    s = Settings().model_copy(update={"stt": Settings().stt.model_copy(update={"backend": "faster-whisper"})})
+    rows = {r.name: r for r in available(s, Secrets())}
+    assert rows["faster_whisper"].ok is False
+    assert rows["stt"].ok is False
+    assert "uv sync --extra linux" in rows["stt"].detail and "no-sync" in rows["stt"].detail
+    s = s.model_copy(update={"llm": s.llm.model_copy(update={"vision": "local"})})
+    rows = {r.name: r for r in available(s, Secrets())}
+    assert rows["vision"].ok is False
+    assert "uv sync --extra mac" in rows["vision"].detail
+
+
+def test_doctor_stt_is_yes_when_the_backend_imports(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from mkb.core.config import Secrets, Settings
+    from mkb.pipeline.registry import available
+
+    def fake(name: str, package: str | None = None) -> object:
+        return SimpleNamespace(__version__="1")
+
+    monkeypatch.setattr("mkb.pipeline.registry.importlib.import_module", fake)
+    s = Settings().model_copy(update={"stt": Settings().stt.model_copy(update={"backend": "faster-whisper"})})
+    rows = {r.name: r for r in available(s, Secrets())}
+    assert rows["stt"].ok is True and "not importable" not in rows["stt"].detail
+    assert rows["faster_whisper"].ok is True
