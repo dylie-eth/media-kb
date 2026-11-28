@@ -9,10 +9,10 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from mkb.collectors.export import export_links
-from mkb.collectors.gallerydl import parse_dump
-from mkb.config import load_secrets, load_settings
-from mkb.errors import (
+from mkb.acquire.export import export_links
+from mkb.acquire.gallerydl import parse_dump
+from mkb.core.config import load_secrets, load_settings
+from mkb.core.errors import (
     POLICY,
     Blocked,
     ConfigError,
@@ -26,12 +26,12 @@ from mkb.errors import (
     UnknownItemError,
     classify,
 )
+from mkb.core.models import CollectionRef, Discovered, FrameObs, MetaFilter, SceneCut, Segment, posted_from_id
+from mkb.core.status import TRANSITIONS, Status, check_transition
 from mkb.extract.captions import parse_cues
 from mkb.kb.timeline import merge_timeline
-from mkb.models import CollectionRef, Discovered, FrameObs, MetaFilter, SceneCut, Segment, posted_from_id
-from mkb.progress import redact
+from mkb.runtime.progress import redact
 from mkb.search.qmd import filter_json
-from mkb.states import TRANSITIONS, Status, check_transition
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 REF = CollectionRef(kb="kb", source_id="src", source_kind="collection", discovered_via="t")
@@ -94,11 +94,11 @@ def test_defaults_toml_and_env_layering(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_stt_auto_resolves_by_platform(monkeypatch: pytest.MonkeyPatch) -> None:
-    from mkb.config import SttCfg
+    from mkb.core.config import SttCfg
 
-    monkeypatch.setattr("mkb.config.sys.platform", "linux")
+    monkeypatch.setattr("mkb.core.config.sys.platform", "linux")
     assert SttCfg().resolved() == "faster-whisper"
-    monkeypatch.setattr("mkb.config.sys.platform", "darwin")
+    monkeypatch.setattr("mkb.core.config.sys.platform", "darwin")
     assert SttCfg().resolved() == "mlx"
     assert SttCfg(backend="faster-whisper").resolved() == "faster-whisper"
 
@@ -285,7 +285,7 @@ def test_posted_time_falls_back_to_the_id_timestamp() -> None:
 def test_audio_only_download_is_a_photo_post() -> None:
     from pathlib import Path
 
-    from mkb.download.ytdlp import _photo_post
+    from mkb.acquire.ytdlp import _photo_post
 
     assert _photo_post({}, Path("clip.mp3"))
     assert not _photo_post({}, Path("clip.mp4"))
@@ -293,8 +293,8 @@ def test_audio_only_download_is_a_photo_post() -> None:
 
 
 def test_filter_segments_marks_boilerplate_and_low_logprob() -> None:
+    from mkb.core.models import Segment, SpeechGate
     from mkb.extract.stt import filter_segments
-    from mkb.models import Segment, SpeechGate
 
     gate = SpeechGate(speech_s=3.0, windows=((0.0, 3.0),), has_speech=True)
     segs = filter_segments(
@@ -319,7 +319,7 @@ def test_local_toml_overrides_committed_file(tmp_path: Path) -> None:
 def test_ytdlp_and_gallerydl_capture_caption_and_bio() -> None:
     from datetime import UTC, datetime
 
-    from mkb.models import CollectionRef, Discovered
+    from mkb.core.models import CollectionRef, Discovered
 
     ref = CollectionRef(kb="kb", source_id="col", source_kind="collection", discovered_via="test")
     now = datetime(2026, 1, 1, tzinfo=UTC)

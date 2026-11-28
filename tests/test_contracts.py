@@ -9,17 +9,12 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, SecretStr
 
-from mkb.collectors.export import ExportCollector
-from mkb.collectors.local import LocalFileDownloader, LocalFilesCollector, UrlListCollector
-from mkb.config import Secrets, Settings, load_secrets
-from mkb.errors import RateLimited, ValidationFailed
-from mkb.fill import pending, put_wiki
-from mkb.fsutil import Workspace, split_frontmatter
-from mkb.kb.render import render_note, render_sidecar
-from mkb.kb.wiki import CheckedSynthesis, MkbCompiler
-from mkb.kb.write import KbWriter
-from mkb.llm.client import OpenAICompatLlm
-from mkb.models import (
+from mkb.acquire.export import ExportCollector
+from mkb.acquire.local import LocalFileDownloader, LocalFilesCollector, UrlListCollector
+from mkb.core.config import Secrets, Settings, load_secrets
+from mkb.core.errors import RateLimited, ValidationFailed
+from mkb.core.fsutil import Workspace, split_frontmatter
+from mkb.core.models import (
     DiscoveryPage,
     ExportSrc,
     KbSnapshot,
@@ -30,10 +25,15 @@ from mkb.models import (
     SpeechGate,
     UrlsSrc,
 )
-from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
+from mkb.core.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
+from mkb.core.types import DataPolicy
+from mkb.kb.render import render_note, render_sidecar
+from mkb.kb.wiki import CheckedSynthesis, MkbCompiler
+from mkb.kb.write import KbWriter
+from mkb.llm.client import OpenAICompatLlm
+from mkb.pipeline.fill import pending, put_wiki
 from mkb.search.qmd import QmdIndex
 from mkb.testing.fakes import FAKE, FakeCollector, FakeDownloader, FakeLlm, FakeTranscriber
-from mkb.types import DataPolicy
 from tests.fake_openai import Script, serve
 from tests.records import T0, record, summary
 

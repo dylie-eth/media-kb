@@ -8,8 +8,8 @@ from typing import ClassVar, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
-from mkb.fsutil import Workspace
-from mkb.models import (
+from mkb.core.fsutil import Workspace
+from mkb.core.models import (
     Completion,
     Cursor,
     Discovered,
@@ -27,7 +27,7 @@ from mkb.models import (
     SpeechGate,
     Transcript,
 )
-from mkb.types import DataPolicy, KbName, Lane, LangCode
+from mkb.core.types import DataPolicy, KbName, Lane, LangCode
 
 
 class ProviderMeta(Protocol):

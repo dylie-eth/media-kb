@@ -7,7 +7,7 @@ from importlib.resources import files
 
 import jinja2
 
-from mkb.fsutil import sha256_bytes
+from mkb.core.fsutil import sha256_bytes
 
 OBSERVE_VERSION = "observe-v1"
 SUMMARY_VERSION = "summary-v1"

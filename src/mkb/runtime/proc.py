@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from mkb.errors import ItemError, NetworkError, ProviderUnavailable, classify
+from mkb.core.errors import ItemError, NetworkError, ProviderUnavailable, classify
 
 
 @dataclass(frozen=True, slots=True)

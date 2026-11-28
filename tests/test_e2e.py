@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
-from mkb.config import Settings, load_secrets, load_settings
-from mkb.errors import NetworkError, RateLimited, Unavailable
-from mkb.fsutil import split_frontmatter
+from mkb.core.config import Settings, load_secrets, load_settings
+from mkb.core.errors import NetworkError, RateLimited, Unavailable
+from mkb.core.fsutil import split_frontmatter
+from mkb.core.models import CollectionRef, Discovered
+from mkb.core.status import Status
+from mkb.core.types import Gap, utcnow
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.validate import validate_bundle
-from mkb.lanes import LaneCfg, Lanes
-from mkb.models import CollectionRef, Discovered
-from mkb.pipeline import Providers, Run, RunOptions, rebuild_state, requeue, run_kb
-from mkb.state import StateStore
-from mkb.states import Status
+from mkb.pipeline.run import Providers, Run, RunOptions, rebuild_state, requeue, run_kb
+from mkb.runtime.lanes import LaneCfg, Lanes
+from mkb.state.store import StateStore
 from mkb.testing.fakes import FAKE, FAKES
-from mkb.types import Gap, utcnow
 
 OPTS = RunOptions(index=False)
 
@@ -180,8 +180,8 @@ def test_reprocess_force_reruns_from_kept_media(project: Path) -> None:
 def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
     import json
 
-    from mkb.fill import pending, put
     from mkb.kb.render import timeline_of
+    from mkb.pipeline.fill import pending, put
     from mkb.testing.fakes import FakeLlm
 
     s = _settings().model_copy(update={"llm": _settings().llm.model_copy(update={"summarize": False})})
@@ -214,9 +214,9 @@ def test_summarize_off_leaves_a_gap_and_put_fills_it(project: Path) -> None:
 def test_external_vision_keeps_frames_and_fill_order(project: Path) -> None:
     import json
 
-    from mkb.fill import pending, put
+    from mkb.core.paths import MediaStore
     from mkb.kb.render import timeline_of
-    from mkb.paths import MediaStore
+    from mkb.pipeline.fill import pending, put
     from mkb.testing.fakes import FakeLlm
 
     s = _settings().model_copy(
@@ -268,8 +268,8 @@ def test_local_photo_album_is_a_slideshow(project: Path, clips: Path) -> None:
     import json
     import subprocess
 
-    from mkb.fill import pending, put
-    from mkb.paths import MediaStore
+    from mkb.core.paths import MediaStore
+    from mkb.pipeline.fill import pending, put
 
     photos = project / "photos"
     album = photos / "7300000000000000009"

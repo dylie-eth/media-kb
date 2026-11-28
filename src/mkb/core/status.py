@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final
 
-from mkb.errors import IllegalTransition
+from mkb.core.errors import IllegalTransition
 
 
 class Status(StrEnum):

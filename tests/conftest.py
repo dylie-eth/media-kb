@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from mkb import net
+from mkb.runtime import net
 from mkb.testing.fakes import FAKE
 
 

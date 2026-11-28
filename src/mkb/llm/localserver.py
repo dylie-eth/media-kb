@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import IO
 
-from mkb.errors import ProviderUnavailable
+from mkb.core.errors import ProviderUnavailable
 from mkb.llm.client import LOCAL_PORT
 
 

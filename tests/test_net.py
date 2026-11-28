@@ -7,12 +7,12 @@ from email.utils import format_datetime
 
 import pytest
 
-from mkb.errors import Blocked, ModelError, NetworkError, RateLimited
-from mkb.net import call, is_transient, retry_after_seconds, retrying
+from mkb.core.errors import Blocked, ModelError, NetworkError, RateLimited
+from mkb.runtime.net import call, is_transient, retry_after_seconds, retrying
 
 
 def test_retries_network_error_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 120.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 120.0)
     sleeps: list[float] = []
     n = {"i": 0}
 
@@ -29,7 +29,7 @@ def test_retries_network_error_then_succeeds(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_honors_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 120.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 120.0)
     sleeps: list[float] = []
     n = {"i": 0}
 
@@ -44,7 +44,7 @@ def test_honors_retry_after(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_retry_after_from_response_headers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 120.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 120.0)
     sleeps: list[float] = []
 
     class _Exc(Exception):
@@ -82,7 +82,7 @@ def test_parse_retry_after_http_date() -> None:
 
 
 def test_blocked_and_model_errors_are_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 120.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 120.0)
 
     def once(exc: Exception) -> int:
         n = {"i": 0}
@@ -100,7 +100,7 @@ def test_blocked_and_model_errors_are_not_retried(monkeypatch: pytest.MonkeyPatc
 
 
 def test_stops_when_retry_after_exceeds_budget(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 10.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 10.0)
     sleeps: list[float] = []
     n = {"i": 0}
 
@@ -115,8 +115,8 @@ def test_stops_when_retry_after_exceeds_budget(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_stops_after_max_attempts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("mkb.net.MAX_ATTEMPTS", 3)
-    monkeypatch.setattr("mkb.net.MAX_WAIT_S", 120.0)
+    monkeypatch.setattr("mkb.runtime.net.MAX_ATTEMPTS", 3)
+    monkeypatch.setattr("mkb.runtime.net.MAX_WAIT_S", 120.0)
     n = {"i": 0}
 
     def boom() -> None:

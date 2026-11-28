@@ -9,9 +9,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from mkb.fsutil import split_frontmatter
-from mkb.models import ManifestRow, VideoRecord
-from mkb.paths import MEDIA_SUFFIXES, MediaStore
+from mkb.core.fsutil import split_frontmatter
+from mkb.core.models import ManifestRow, VideoRecord
+from mkb.core.paths import MEDIA_SUFFIXES, MediaStore
 
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _FOOTREF = re.compile(r"\[\^([A-Za-z0-9_-]+)\](?!:)")

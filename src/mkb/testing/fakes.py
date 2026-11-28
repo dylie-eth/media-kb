@@ -13,10 +13,10 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ItemError
-from mkb.fsutil import Workspace
-from mkb.models import (
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ItemError
+from mkb.core.fsutil import Workspace
+from mkb.core.models import (
     Completion,
     Cursor,
     Discovered,
@@ -31,7 +31,7 @@ from mkb.models import (
     Transcript,
     Usage,
 )
-from mkb.types import DataPolicy, KbName, Kind, Lane, LangCode, LlmTarget
+from mkb.core.types import DataPolicy, KbName, Kind, Lane, LangCode, LlmTarget
 
 
 @dataclass
@@ -105,7 +105,7 @@ class FakeDownloader:
             time.sleep(FAKE.latency_s)
         if (err := FAKE.fail.get(item.video_id)) is not None:
             raise err
-        from mkb.collectors.local import LocalFileDownloader
+        from mkb.acquire.local import LocalFileDownloader
 
         return LocalFileDownloader(None, None).fetch(item, ws)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
 
@@ -148,7 +148,7 @@ class FakeLlm:
     def complete[T: BaseModel](
         self, req: LlmRequest, schema: type[T], *, context: Mapping[str, object] | None = None
     ) -> Completion[T]:
-        from mkb.errors import ValidationFailed
+        from mkb.core.errors import ValidationFailed
 
         FAKE.log(f"llm:{req.purpose}")
         if req.purpose in FAKE.llm_fail:

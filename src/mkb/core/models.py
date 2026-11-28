@@ -22,10 +22,10 @@ from pydantic import (
     model_validator,
 )
 
-from mkb.paths import note_folder
-from mkb.paths import note_relpath as format_note_relpath
-from mkb.states import Status
-from mkb.types import (
+from mkb.core.paths import note_folder
+from mkb.core.paths import note_relpath as format_note_relpath
+from mkb.core.status import Status
+from mkb.core.types import (
     DataPolicy,
     Fingerprint,
     Gap,

@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from mkb.config import Settings, load_secrets
+from mkb.core.config import Settings, load_secrets
 from mkb.kb.manifest import read_records
 from mkb.kb.validate import validate_bundle
-from mkb.pipeline import RunOptions, run_kb
+from mkb.pipeline.run import RunOptions, run_kb
 
 pytestmark = pytest.mark.mac
 
@@ -18,7 +18,7 @@ def test_real_stt_and_local_vision_build_a_valid_kb(project: Path, monkeypatch: 
     """Phase 0 smoke: real Parakeet STT + Qwen3-VL via mlx_vlm.server, all roles local (no key needed)."""
     monkeypatch.setenv("MKB_LLM__SUMMARY", "local")
     monkeypatch.setenv("MKB_LLM__WIKI", "local")
-    from mkb.config import load_settings
+    from mkb.core.config import load_settings
 
     s: Settings = load_settings(Path("mkb.example.toml"))
     report = run_kb("demo", s, load_secrets(), RunOptions(index=False))

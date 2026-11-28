@@ -7,7 +7,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from mkb.types import Lane
+from mkb.core.types import Lane
 
 
 @dataclass(frozen=True, slots=True)

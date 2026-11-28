@@ -15,11 +15,11 @@ import openai
 from openai.lib._pydantic import to_strict_json_schema  # pyright: ignore[reportPrivateUsage]
 from pydantic import BaseModel, ValidationError
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ModelError, NetworkError, ProviderUnavailable, RateLimited, ValidationFailed
-from mkb.models import Completion, LlmRequest, Usage
-from mkb.net import retry_after_seconds, retrying
-from mkb.types import DataPolicy, Lane, LlmTarget
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ModelError, NetworkError, ProviderUnavailable, RateLimited, ValidationFailed
+from mkb.core.models import Completion, LlmRequest, Usage
+from mkb.core.types import DataPolicy, Lane, LlmTarget
+from mkb.runtime.net import retry_after_seconds, retrying
 
 logging.getLogger("openai").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -77,7 +77,7 @@ class OpenAICompatLlm:
         key = secrets.openrouter_api_key.get_secret_value() if secrets.openrouter_api_key else None
         if self._ep.needs_key and not key:
             raise ProviderUnavailable(f"llm target {target!r} needs MKB_OPENROUTER_API_KEY (in .env)")
-        # SDK retries are off: transient failures go through mkb.net.retrying only.
+        # SDK retries are off: transient failures go through mkb.runtime.net.retrying only.
         self._client = openai.OpenAI(
             base_url=base_url or self._ep.base_url, api_key=key or "local", max_retries=0, timeout=timeout_s
         )

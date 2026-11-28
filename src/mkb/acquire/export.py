@@ -8,10 +8,18 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, ClassVar
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ConfigError
-from mkb.models import CollectionRef, Cursor, Discovered, DiscoveryPage, ExportSrc, SourceKind, SourceSpec
-from mkb.types import DataPolicy, KbName, Lane
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ConfigError
+from mkb.core.models import (
+    CollectionRef,
+    Cursor,
+    Discovered,
+    DiscoveryPage,
+    ExportSrc,
+    SourceKind,
+    SourceSpec,
+)
+from mkb.core.types import DataPolicy, KbName, Lane
 
 # Key names seen in TikTok exports (they vary by export version); matched case-insensitively.
 LIST_KEYS = {

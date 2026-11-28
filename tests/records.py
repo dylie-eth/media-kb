@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from mkb.models import (
+from mkb.core.models import (
     Attribution,
     Availability,
     Claim,
@@ -27,7 +27,7 @@ from mkb.models import (
     VideoRecord,
     VideoSummary,
 )
-from mkb.types import DataPolicy, Gap, Platform
+from mkb.core.types import DataPolicy, Gap, Platform
 
 T0 = datetime(2026, 3, 14, 15, 9, 26, tzinfo=UTC)
 POSTED = datetime(2025, 11, 2, 18, 30, tzinfo=UTC)

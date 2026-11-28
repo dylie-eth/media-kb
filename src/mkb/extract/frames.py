@@ -9,8 +9,8 @@ from typing import Final
 
 from PIL import Image
 
-from mkb.fsutil import Workspace
-from mkb.models import Frame, MediaBundle, Sampled, SceneCut
+from mkb.core.fsutil import Workspace
+from mkb.core.models import Frame, MediaBundle, Sampled, SceneCut
 
 MAX_FRAMES: Final = 16
 MIN_INTERVAL_S: Final = 4.0  # at least one frame every 4 s

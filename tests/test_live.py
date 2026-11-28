@@ -6,9 +6,9 @@ import os
 
 import pytest
 
-from mkb.collectors.ytdlp import YtDlpCollector
-from mkb.config import Settings, load_secrets
-from mkb.models import ProfileSrc
+from mkb.acquire.ytdlp import YtDlpCollector
+from mkb.core.config import Settings, load_secrets
+from mkb.core.models import ProfileSrc
 
 pytestmark = pytest.mark.live
 

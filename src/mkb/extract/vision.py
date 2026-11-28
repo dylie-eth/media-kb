@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from mkb.core.models import Frame, FrameObs, FrameObservations, ImagePart, LlmRequest, Usage, VideoMeta
+from mkb.core.protocols import Llm
 from mkb.extract.prompts import OBSERVE_VERSION, env, prompt_sha
-from mkb.models import Frame, FrameObs, FrameObservations, ImagePart, LlmRequest, Usage, VideoMeta
-from mkb.protocols import Llm
 
 
 def observe_version(llm: Llm) -> str:

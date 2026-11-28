@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mkb.fsutil import Workspace
-from mkb.models import MediaBundle
-from mkb.proc import run
+from mkb.core.fsutil import Workspace
+from mkb.core.models import MediaBundle
+from mkb.runtime.proc import run
 
 
 def probe_duration(path: Path) -> float | None:

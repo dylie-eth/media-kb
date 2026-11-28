@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-from mkb.config import Settings
-from mkb.errors import ItemError, NetworkError, RateLimited, classify
+from mkb.core.config import Settings
+from mkb.core.errors import ItemError, NetworkError, RateLimited, classify
 
 MAX_ATTEMPTS = 5
 MAX_WAIT_S = 120.0  # cumulative backoff; call duration does not count

@@ -7,10 +7,10 @@ from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
-from mkb.fsutil import atomic_write
+from mkb.core.fsutil import atomic_write
+from mkb.core.models import FileChange, WriteReport
+from mkb.core.paths import MEDIA_SUFFIXES
 from mkb.kb.render import GENERATED_AT
-from mkb.models import FileChange, WriteReport
-from mkb.paths import MEDIA_SUFFIXES
 
 _AT = re.compile(rb"^  at: '?([0-9TZ:+.-]+)'?$", re.MULTILINE)
 _REGION = re.compile(r"(<!-- mkb:(\w+) -->)(.*?)(<!-- /mkb:\2 -->)", re.DOTALL)

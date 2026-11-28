@@ -7,14 +7,14 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ProviderUnavailable
-from mkb.models import Document, IndexReport, MetaFilter, SearchHit, SearchQuery
-from mkb.paths import NOTE_FILE, NOTES, QMD_MASK
-from mkb.proc import run
-from mkb.types import DataPolicy, KbName, Lane
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ProviderUnavailable
+from mkb.core.models import Document, IndexReport, MetaFilter, SearchHit, SearchQuery
+from mkb.core.paths import NOTE_FILE, NOTES, QMD_MASK
+from mkb.core.types import DataPolicy, KbName, Lane
+from mkb.runtime.proc import run
 
-# log.md and manifest are not search documents (see QMD_MASK in mkb.paths)
+# log.md and manifest are not search documents (see QMD_MASK in mkb.core.paths)
 
 
 def filter_json(filters: tuple[MetaFilter, ...]) -> str | None:

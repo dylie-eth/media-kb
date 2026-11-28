@@ -8,21 +8,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
-from mkb.config import Secrets, Settings
-from mkb.errors import PolicyError, ProviderUnavailable
-from mkb.models import SourceKind
-from mkb.types import DataPolicy, Kind
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import PolicyError, ProviderUnavailable
+from mkb.core.models import SourceKind
+from mkb.core.types import DataPolicy, Kind
 
 # Classes are imported lazily from these strings: no import-time registration, no entry points.
 PROVIDERS: Final[Mapping[tuple[Kind, str], str]] = {
-    ("collector", "ytdlp"): "mkb.collectors.ytdlp:YtDlpCollector",
-    ("collector", "gallery-dl"): "mkb.collectors.gallerydl:GalleryDlCollector",  # liked / saved (v1.3)
-    ("collector", "export"): "mkb.collectors.export:ExportCollector",
-    ("collector", "urls"): "mkb.collectors.local:UrlListCollector",
-    ("collector", "local-files"): "mkb.collectors.local:LocalFilesCollector",
-    ("downloader", "local"): "mkb.collectors.local:LocalFileDownloader",
-    ("downloader", "gallery-dl"): "mkb.download.gallerydl:GalleryDlDownloader",  # photo posts + fallback
-    ("downloader", "ytdlp"): "mkb.download.ytdlp:YtDlpDownloader",
+    ("collector", "ytdlp"): "mkb.acquire.ytdlp:YtDlpCollector",
+    ("collector", "gallery-dl"): "mkb.acquire.gallerydl:GalleryDlCollector",  # liked / saved (v1.3)
+    ("collector", "export"): "mkb.acquire.export:ExportCollector",
+    ("collector", "urls"): "mkb.acquire.local:UrlListCollector",
+    ("collector", "local-files"): "mkb.acquire.local:LocalFilesCollector",
+    ("downloader", "local"): "mkb.acquire.local:LocalFileDownloader",
+    ("downloader", "gallery-dl"): "mkb.acquire.gallerydl:GalleryDlDownloader",  # photo posts + fallback
+    ("downloader", "ytdlp"): "mkb.acquire.ytdlp:YtDlpDownloader",
     ("transcriber", "default"): "mkb.extract.stt:MlxAudioTranscriber",
     ("transcriber", "mlx"): "mkb.extract.stt:MlxAudioTranscriber",
     ("transcriber", "faster-whisper"): "mkb.extract.stt:FasterWhisperTranscriber",

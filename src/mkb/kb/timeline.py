@@ -6,7 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import Final
 
-from mkb.models import Event, FrameObs, SceneCut, Segment, Timeline, norm_text, similar
+from mkb.core.models import Event, FrameObs, SceneCut, Segment, Timeline, norm_text, similar
 
 RANK: Final = {"scene": 0, "on_screen": 1, "visual": 2, "speech": 3}
 _SENTENCE_END = re.compile(r"[.?!…]$")

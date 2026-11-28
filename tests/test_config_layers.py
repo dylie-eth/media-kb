@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mkb.config import load_settings, user_config_path
+from mkb.core.config import load_settings, user_config_path
 
 KB_A = """
 [kbs.alpha]

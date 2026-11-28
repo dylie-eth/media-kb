@@ -11,30 +11,53 @@ SRC = Path(__file__).parent.parent / "src" / "mkb"
 
 # module prefix -> mkb modules it must never import
 FORBIDDEN: dict[str, tuple[str, ...]] = {
-    "mkb.types": ("mkb",),
-    "mkb.errors": ("mkb.models", "mkb.config", "mkb.state", "mkb.pipeline"),
-    "mkb.models": ("mkb.config", "mkb.state", "mkb.pipeline", "mkb.cli", "mkb.kb", "mkb.extract"),
+    "mkb.core.types": ("mkb",),
+    "mkb.core.errors": ("mkb.core.models", "mkb.core.config", "mkb.state", "mkb.pipeline"),
+    "mkb.core.models": (
+        "mkb.core.config",
+        "mkb.state",
+        "mkb.pipeline",
+        "mkb.cli",
+        "mkb.kb",
+        "mkb.extract",
+    ),
     "mkb.kb": (
         "mkb.pipeline",
         "mkb.cli",
         "mkb.state",
-        "mkb.collectors",
-        "mkb.download",
+        "mkb.acquire",
         "mkb.llm.client",
         "mkb.extract.stt",
         "mkb.extract.vad",
     ),
-    "mkb.extract": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.collectors", "mkb.download", "mkb.kb.write"),
-    "mkb.collectors": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.extract", "mkb.kb", "mkb.llm"),
-    "mkb.download": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.extract", "mkb.kb", "mkb.llm"),
-    "mkb.llm": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.collectors", "mkb.download", "mkb.kb"),
-    "mkb.search": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.collectors", "mkb.download", "mkb.extract"),
-    "mkb.state": ("mkb.pipeline", "mkb.cli", "mkb.kb", "mkb.extract", "mkb.collectors", "mkb.download"),
+    "mkb.extract": (
+        "mkb.pipeline",
+        "mkb.cli",
+        "mkb.state",
+        "mkb.acquire",
+        "mkb.kb.write",
+    ),
+    "mkb.acquire": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.extract", "mkb.kb", "mkb.llm"),
+    "mkb.llm": ("mkb.pipeline", "mkb.cli", "mkb.state", "mkb.acquire", "mkb.kb"),
+    "mkb.search": (
+        "mkb.pipeline",
+        "mkb.cli",
+        "mkb.state",
+        "mkb.acquire",
+        "mkb.extract",
+    ),
+    "mkb.state": (
+        "mkb.pipeline",
+        "mkb.cli",
+        "mkb.kb",
+        "mkb.extract",
+        "mkb.acquire",
+    ),
 }
 ONLY_HERE = {
-    "ThreadPoolExecutor": {"mkb.lanes"},
-    "sqlite3": {"mkb.state", "mkb.search.catalog"},
-    "subprocess": {"mkb.proc"},
+    "ThreadPoolExecutor": {"mkb.runtime.lanes"},
+    "sqlite3": {"mkb.state.store", "mkb.search.catalog"},
+    "subprocess": {"mkb.runtime.proc"},
 }
 
 
@@ -77,7 +100,7 @@ def test_single_owner_of_dangerous_capabilities(thing: str, owners: set[str]) ->
 
 
 def test_one_default_provider_per_kind() -> None:
-    from mkb.registry import PROVIDERS
+    from mkb.pipeline.registry import PROVIDERS
 
     kinds = {k for k, _ in PROVIDERS}
     for kind in kinds - {"collector", "downloader"}:

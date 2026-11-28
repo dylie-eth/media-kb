@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from mkb.core.models import Completion, LlmRequest, Timeline, Transcript, VideoMeta, VideoSummary
+from mkb.core.protocols import Llm
 from mkb.extract.prompts import SUMMARY_VERSION, env, prompt_sha
-from mkb.models import Completion, LlmRequest, Timeline, Transcript, VideoMeta, VideoSummary
-from mkb.protocols import Llm
 
 
 def summary_version(llm: Llm) -> str:

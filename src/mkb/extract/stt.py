@@ -11,10 +11,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ModelError, ProviderUnavailable
-from mkb.models import Segment, SpeechGate, Transcript
-from mkb.types import DataPolicy, Lane, LangCode
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ModelError, ProviderUnavailable
+from mkb.core.models import Segment, SpeechGate, Transcript
+from mkb.core.types import DataPolicy, Lane, LangCode
 
 PARAKEET: Final = "mlx-community/parakeet-tdt-0.6b-v3"
 WHISPER: Final = "mlx-community/whisper-large-v3-turbo"

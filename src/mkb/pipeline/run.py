@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any, Final
 
 from mkb import __version__
-from mkb.config import Secrets, Settings
-from mkb.errors import (
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import (
     POLICY,
     Blocked,
     BreakerOpen,
@@ -31,28 +31,8 @@ from mkb.errors import (
     RateLimited,
     classify,
 )
-from mkb.extract import frames as frames_mod
-from mkb.extract import stt as stt_mod
-from mkb.extract import vad as vad_mod
-from mkb.extract.audio import extract_audio, probe_duration
-from mkb.extract.captions import transcript_from_captions
-from mkb.extract.prompts import prompt_sha
-from mkb.extract.summarize import summarize
-from mkb.extract.vision import observe_frames
-from mkb.fsutil import Workspace, fingerprint, sha256_file
-from mkb.kb.manifest import read_records
-from mkb.kb.render import (
-    render_indexes,
-    render_log_entry,
-    render_manifest,
-    render_note,
-    render_sidecar,
-    timeline_of,
-)
-from mkb.kb.write import KbWriter
-from mkb.lanes import Lanes
-from mkb.llm.localserver import LocalServer
-from mkb.models import (
+from mkb.core.fsutil import Workspace, fingerprint, sha256_file
+from mkb.core.models import (
     Attribution,
     Availability,
     FileChange,
@@ -72,15 +52,35 @@ from mkb.models import (
     VideoRecord,
     VideoSummary,
 )
-from mkb.pacing import Breaker, Pacer
-from mkb.paths import MediaStore, find_sidecar, move_note_pair, relocate_by_uid
-from mkb.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
-from mkb.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
-from mkb.state import StateStore
-from mkb.states import Status
-from mkb.types import DataPolicy, Gap, Kind, Lane, LlmRole, utcnow
+from mkb.core.paths import MediaStore, find_sidecar, move_note_pair, relocate_by_uid
+from mkb.core.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
+from mkb.core.status import Status
+from mkb.core.types import DataPolicy, Gap, Kind, Lane, LlmRole, utcnow
+from mkb.extract import frames as frames_mod
+from mkb.extract import stt as stt_mod
+from mkb.extract import vad as vad_mod
+from mkb.extract.audio import extract_audio, probe_duration
+from mkb.extract.captions import transcript_from_captions
+from mkb.extract.prompts import prompt_sha
+from mkb.extract.summarize import summarize
+from mkb.extract.vision import observe_frames
+from mkb.kb.manifest import read_records
+from mkb.kb.render import (
+    render_indexes,
+    render_log_entry,
+    render_manifest,
+    render_note,
+    render_sidecar,
+    timeline_of,
+)
+from mkb.kb.write import KbWriter
+from mkb.llm.localserver import LocalServer
+from mkb.pipeline.registry import COLLECTOR_FOR, DOWNLOADER_ORDER, FALLBACK_DOWNLOADER, PROVIDERS, build
+from mkb.runtime.lanes import Lanes
+from mkb.runtime.pacing import Breaker, Pacer
+from mkb.state.store import StateStore
 
-log = logging.getLogger("mkb.pipeline")
+log = logging.getLogger("mkb.pipeline.run")
 RETRY_BASE_S: Final = 300.0
 RETRY_CAP_S: Final = 86400.0
 EXTRACTION_STAGES: Final = ("transcribe", "frames", "observe")
@@ -886,7 +886,7 @@ def requeue(
 
 def rebuild_state(kb: str, settings: Settings) -> int:
     """`mkb state rebuild`: restore done rows from committed sidecars on a fresh machine."""
-    from mkb.models import CollectionRef, Discovered
+    from mkb.core.models import CollectionRef, Discovered
 
     store = StateStore(settings.project.state_dir / "mkb.db")
     n = 0

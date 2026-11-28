@@ -69,18 +69,17 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PTH", "RUF", "ASYNC", "TID", "PL"]
 ignore = ["PLR0913", "PLR2004", "PLR0911", "PLR0912", "PLR0915", "PLR0917", "PLC0415", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"sqlite3".msg = "Only state.py and search/catalog.py talk to SQLite."
-"subprocess".msg = "Use mkb.proc.run()."
-"yt_dlp".msg = "Only the yt-dlp collector and downloader import yt_dlp."
+"sqlite3".msg = "Only state/store.py and search/catalog.py talk to SQLite."
+"subprocess".msg = "Use mkb.runtime.proc.run()."
+"yt_dlp".msg = "Only acquire/ytdlp.py and runtime/net.py import yt_dlp."
 "openai".msg = "Only llm/client.py imports openai."
 
 [tool.ruff.lint.per-file-ignores]
-"src/mkb/state.py" = ["TID251"]
+"src/mkb/state/store.py" = ["TID251"]
 "src/mkb/search/catalog.py" = ["TID251"]
-"src/mkb/proc.py" = ["TID251"]
-"src/mkb/net.py" = ["TID251"]
-"src/mkb/collectors/ytdlp.py" = ["TID251"]
-"src/mkb/download/ytdlp.py" = ["TID251"]
+"src/mkb/runtime/proc.py" = ["TID251"]
+"src/mkb/runtime/net.py" = ["TID251"]
+"src/mkb/acquire/ytdlp.py" = ["TID251"]
 "src/mkb/llm/client.py" = ["TID251"]
 "tests/**" = ["TID251", "PLR2004", "PLC2401", "E501"]
 

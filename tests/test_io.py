@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from mkb.errors import NetworkError
+from mkb.core.errors import NetworkError
+from mkb.core.fsutil import Workspace, write_if_changed
+from mkb.core.models import MediaBundle, SceneCut
 from mkb.extract.frames import MAX_FRAMES, detect_scenes, plan_times, sample_frames
 from mkb.extract.vad import SpeechGater
-from mkb.fsutil import Workspace, write_if_changed
 from mkb.kb.validate import validate_bundle
-from mkb.models import MediaBundle, SceneCut
-from mkb.proc import run
+from mkb.runtime.proc import run
 from tests.records import record
 
 
@@ -47,8 +47,8 @@ def test_frame_plan_stays_in_bounds(duration: float, scenes: int) -> None:
 
 
 def test_vad_gates_tone_and_silence_but_passes_speech(clips: Path, tmp_path: Path) -> None:
+    from mkb.core.models import Discovered
     from mkb.extract.audio import extract_audio
-    from mkb.models import Discovered
 
     gater = SpeechGater()
     results = {}
@@ -112,7 +112,7 @@ def test_validate_catches_every_planted_problem(tmp_path: Path) -> None:
 
 
 def test_slug_safe_folder_falls_back_to_uid_or_unknown() -> None:
-    from mkb.paths import note_folder, slug_safe
+    from mkb.core.paths import note_folder, slug_safe
 
     assert slug_safe("@Fit.Coach") == "fit.coach"
     assert slug_safe("!!") == ""
@@ -123,9 +123,9 @@ def test_slug_safe_folder_falls_back_to_uid_or_unknown() -> None:
 
 
 def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
+    from mkb.core.paths import relocate_by_uid
     from mkb.kb.render import render_note, render_sidecar
     from mkb.kb.write import KbWriter
-    from mkb.paths import relocate_by_uid
     from tests.records import T0, record
 
     rec = record()
@@ -164,9 +164,9 @@ def test_handle_rename_moves_notes_and_wiki_page(tmp_path: Path) -> None:
 
 
 def test_handle_rename_is_idempotent(tmp_path: Path) -> None:
+    from mkb.core.paths import relocate_by_uid
     from mkb.kb.render import render_note, render_sidecar
     from mkb.kb.write import KbWriter
-    from mkb.paths import relocate_by_uid
     from tests.records import T0, record
 
     rec = record()
@@ -190,7 +190,7 @@ def test_handle_rename_is_idempotent(tmp_path: Path) -> None:
 
 
 def test_media_store_gets_and_moves_to_current_handle(tmp_path: Path) -> None:
-    from mkb.paths import MediaStore
+    from mkb.core.paths import MediaStore
 
     store = MediaStore(tmp_path)
     old = tmp_path / "media/oldhandle/7300000000000000001.mp4"
@@ -206,7 +206,7 @@ def test_media_store_gets_and_moves_to_current_handle(tmp_path: Path) -> None:
 
 
 def test_media_store_put_and_drop_frames_leaves_the_video(tmp_path: Path) -> None:
-    from mkb.paths import MediaStore
+    from mkb.core.paths import MediaStore
 
     store = MediaStore(tmp_path)
     video = tmp_path / "src.mp4"

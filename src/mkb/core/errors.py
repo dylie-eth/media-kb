@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar, Final
 
-from mkb.types import Gap
+from mkb.core.types import Gap
 
 
 class ErrorClass(StrEnum):
@@ -24,7 +24,7 @@ class ErrorClass(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ErrorPolicy:
-    retry_in_stage: bool  # retried by mkb.net during the external call
+    retry_in_stage: bool  # retried by mkb.runtime.net during the external call
     item_retry: bool  # the item goes to `retry` with backoff (else terminal)
     trips_breaker: bool
     gone: bool  # terminal status is GONE (else DEAD when not retryable)

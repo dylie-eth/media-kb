@@ -8,10 +8,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
-from mkb.config import Secrets, Settings
-from mkb.errors import ConfigError, Unavailable
-from mkb.fsutil import Workspace
-from mkb.models import (
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ConfigError, Unavailable
+from mkb.core.fsutil import Workspace
+from mkb.core.models import (
     CollectionRef,
     Cursor,
     Discovered,
@@ -23,8 +23,8 @@ from mkb.models import (
     UrlsSrc,
     VideoMeta,
 )
-from mkb.paths import AUDIO_SUFFIXES, IMAGE_SUFFIXES, VIDEO_SUFFIXES
-from mkb.types import DataPolicy, KbName, Lane, utcnow
+from mkb.core.paths import AUDIO_SUFFIXES, IMAGE_SUFFIXES, VIDEO_SUFFIXES
+from mkb.core.types import DataPolicy, KbName, Lane, utcnow
 
 
 class UrlListCollector:

@@ -11,12 +11,12 @@ from typing import Any, Final
 import jinja2
 
 from mkb import __version__
-from mkb.fsutil import dump_yaml
+from mkb.core.fsutil import dump_yaml
+from mkb.core.models import FileChange, KbSnapshot, ManifestRow, RunReport, Timeline, VideoRecord
+from mkb.core.paths import NOTES, note_folder
+from mkb.core.status import Status
+from mkb.core.types import Gap
 from mkb.kb.timeline import merge_timeline, mmss
-from mkb.models import FileChange, KbSnapshot, ManifestRow, RunReport, Timeline, VideoRecord
-from mkb.paths import NOTES, note_folder
-from mkb.states import Status
-from mkb.types import Gap
 
 GENERATED_AT: Final = "@@GENERATED_AT@@"
 OKF_VERSION: Final = "0.3"

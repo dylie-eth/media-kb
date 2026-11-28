@@ -11,17 +11,17 @@ from typing import Any, ClassVar
 from pydantic import ValidationInfo, model_validator
 
 from mkb import __version__
-from mkb.config import Secrets, Settings
-from mkb.errors import ItemError
+from mkb.core.config import Secrets, Settings
+from mkb.core.errors import ItemError
+from mkb.core.fsutil import dump_yaml, fingerprint, split_frontmatter
+from mkb.core.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
+from mkb.core.paths import NOTES, note_folder
+from mkb.core.protocols import Llm
+from mkb.core.types import DataPolicy, Lane
 from mkb.extract.prompts import WIKI_VERSION, env, prompt_sha
-from mkb.fsutil import dump_yaml, fingerprint, split_frontmatter
 from mkb.kb.render import GENERATED_AT, source_id, title_of, topic_slug
 from mkb.kb.timeline import mmss
 from mkb.kb.write import merge_regions
-from mkb.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
-from mkb.paths import NOTES, note_folder
-from mkb.protocols import Llm
-from mkb.types import DataPolicy, Lane
 
 MIN_TOPIC_VIDEOS = 2
 

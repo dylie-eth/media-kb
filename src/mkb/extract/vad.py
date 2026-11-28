@@ -10,10 +10,10 @@ from typing import Any, Final
 
 import numpy as np
 
-from mkb.errors import NetworkError, ProviderUnavailable
-from mkb.fsutil import sha256_file
-from mkb.models import SpeechGate
-from mkb.net import call
+from mkb.core.errors import NetworkError, ProviderUnavailable
+from mkb.core.fsutil import sha256_file
+from mkb.core.models import SpeechGate
+from mkb.runtime.net import call
 
 MODEL_URL: Final = "https://github.com/snakers4/silero-vad/raw/v6.2/src/silero_vad/data/silero_vad.onnx"
 VERSION: Final = "silero-vad-6.2-onnx"

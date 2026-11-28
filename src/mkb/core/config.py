@@ -20,9 +20,9 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
-from mkb.errors import ConfigError, PolicyError
-from mkb.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
-from mkb.types import KbName, LlmRole, LlmTarget, SttBackend, VisionTarget, WikiTarget
+from mkb.core.errors import ConfigError, PolicyError
+from mkb.core.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
+from mkb.core.types import KbName, LlmRole, LlmTarget, SttBackend, VisionTarget, WikiTarget
 
 
 class Section(BaseModel):
@@ -152,7 +152,7 @@ class Settings(BaseSettings):
         return self.project.kbs_dir / name
 
     def config_sha(self) -> str:
-        from mkb.fsutil import fingerprint
+        from mkb.core.fsutil import fingerprint
 
         return fingerprint(self.model_dump_json(exclude={"kbs"}))
 

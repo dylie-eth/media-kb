@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
-from mkb.fsutil import split_frontmatter
+from mkb.core.fsutil import split_frontmatter
+from mkb.core.models import VideoRecord
 from mkb.kb.render import qmd_metadata, render_note, render_sidecar
 from mkb.kb.validate import validate_bundle
 from mkb.kb.write import KbWriter
-from mkb.models import VideoRecord
 from tests.records import T0, variants
 
 VARIANTS = variants()

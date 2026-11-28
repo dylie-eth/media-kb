@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mkb.models import ManifestRow, VideoRecord
-from mkb.paths import MANIFEST, sidecar_paths
+from mkb.core.models import ManifestRow, VideoRecord
+from mkb.core.paths import MANIFEST, sidecar_paths
 
 
 def read_manifest(kb_dir: Path) -> list[ManifestRow]:

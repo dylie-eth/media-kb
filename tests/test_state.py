@@ -12,10 +12,10 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from mkb.errors import IllegalTransition, RunActive
-from mkb.models import CollectionRef, Discovered
-from mkb.state import StateStore
-from mkb.states import TERMINAL, TRANSITIONS, Status
+from mkb.core.errors import IllegalTransition, RunActive
+from mkb.core.models import CollectionRef, Discovered
+from mkb.core.status import TERMINAL, TRANSITIONS, Status
+from mkb.state.store import StateStore
 
 KB = "kb"
 REF = CollectionRef(kb=KB, source_id="src", source_kind="collection", discovered_via="t")

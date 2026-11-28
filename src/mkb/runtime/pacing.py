@@ -1,6 +1,6 @@
 """Download pacer and circuit breaker.
 
-The pacer spaces successful downloads. Transient failure retries live in `mkb.net.retrying`,
+The pacer spaces successful downloads. Transient failure retries live in `mkb.runtime.net.retrying`,
 not here. The breaker still trips on consecutive rate-limited/blocked *outcomes* after
 in-call retries have been exhausted.
 """
@@ -12,7 +12,7 @@ import random
 import time
 from collections.abc import Callable
 
-from mkb.errors import BreakerOpen
+from mkb.core.errors import BreakerOpen
 
 
 class Pacer:
