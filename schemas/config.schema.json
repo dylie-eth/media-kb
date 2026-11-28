@@ -490,6 +490,12 @@
           "title": "Kbs Dir",
           "type": "string"
         },
+        "lock_timeout_s": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "title": "Lock Timeout S",
+          "type": "number"
+        },
         "min_free_disk_gb": {
           "default": 5.0,
           "title": "Min Free Disk Gb",
@@ -730,6 +736,7 @@
       "$ref": "#/$defs/ProjectCfg",
       "default": {
         "kbs_dir": "kbs",
+        "lock_timeout_s": 300.0,
         "min_free_disk_gb": 5.0,
         "model_cache_dir": "model-cache",
         "state_dir": "state",

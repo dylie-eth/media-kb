@@ -4,6 +4,8 @@ the store consistent; plus the single-writer lock."""
 from __future__ import annotations
 
 import tempfile
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -12,7 +14,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
-from mkb.core.errors import IllegalTransition, RunActive
+from mkb.core.errors import IllegalTransition, LockTimeout, RunActive
 from mkb.core.models import CollectionRef, Discovered
 from mkb.core.status import TERMINAL, TRANSITIONS, Status
 from mkb.state.store import StateStore
@@ -100,12 +102,38 @@ def test_terminal_states_only_leave_by_explicit_requeue() -> None:
         assert TRANSITIONS[s] <= {Status.PENDING, Status.PROCESSING}
 
 
-def test_one_writer_at_a_time(tmp_path: Path) -> None:
+def test_one_run_at_a_time(tmp_path: Path) -> None:
     a, b = StateStore(tmp_path / "mkb.db"), StateStore(tmp_path / "mkb.db")
     try:
-        with a.writer_lock(), pytest.raises(RunActive), b.writer_lock():
+        with a.run_lock(), pytest.raises(RunActive), b.run_lock():
             pass
-        with b.writer_lock():  # released after the first run ends
+        with b.run_lock():  # released after the first run ends
+            pass
+        with a.run_lock(), b.write_lock(1.0):  # a run does not hold the write lock between writes
+            pass
+    finally:
+        a.close()
+        b.close()
+
+
+def test_write_lock_waits_then_times_out(tmp_path: Path) -> None:
+    a, b = StateStore(tmp_path / "mkb.db"), StateStore(tmp_path / "mkb.db")
+    got: list[float] = []
+
+    def writer() -> None:
+        t0 = time.monotonic()
+        with b.write_lock(5.0):
+            got.append(time.monotonic() - t0)
+
+    try:
+        with a.write_lock(1.0):
+            th = threading.Thread(target=writer)
+            th.start()
+            time.sleep(0.3)
+            assert not got  # still waiting, not failed
+        th.join(5)
+        assert got and got[0] >= 0.25
+        with a.write_lock(1.0), pytest.raises(LockTimeout), b.write_lock(0.2):
             pass
     finally:
         a.close()

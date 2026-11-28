@@ -7,13 +7,14 @@ import json
 import os
 import shutil
 import sqlite3
+import time
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from mkb.core.errors import ErrorClass, RunActive
+from mkb.core.errors import ErrorClass, LockTimeout, RunActive
 from mkb.core.fsutil import scratch_root
 from mkb.core.models import CollectionRef, Cursor, Discovered, ItemState, RunReport
 from mkb.core.status import Status, check_transition
@@ -57,15 +58,16 @@ class StateStore:
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute("PRAGMA busy_timeout=5000")
         self._db.executescript(_SCHEMA)
-        self._lock_fd: int | None = None
 
     def close(self) -> None:
         self._db.close()
 
     # ------------------------------------------------------------ lock + recovery
     @contextmanager
-    def writer_lock(self) -> Generator[None]:
-        path = self.db_path.with_suffix(".lock")
+    def run_lock(self) -> Generator[None]:
+        """Held for a whole run (and requeue, state rebuild): one at a time per project. Fails at once
+        with RunActive when another holds it."""
+        path = self.db_path.with_suffix(".run.lock")
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -75,6 +77,32 @@ class StateStore:
             raise RunActive(f"another mkb run is active (pid {other})") from None
         os.ftruncate(fd, 0)
         os.write(fd, str(os.getpid()).encode())
+        try:
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    @contextmanager
+    def write_lock(self, timeout_s: float) -> Generator[None]:
+        """Held for each short write to the KB bundle or state: one item's note, a put, finalize.
+        Waits up to `timeout_s` for another writer, then raises LockTimeout. Not reentrant."""
+        path = self.db_path.with_suffix(".lock")
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        deadline = time.monotonic() + timeout_s
+        delay = 0.01
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    os.close(fd)
+                    raise LockTimeout(
+                        f"{path.name} still held after {timeout_s:.0f}s (project.lock_timeout_s)"
+                    ) from None
+                time.sleep(delay)
+                delay = min(delay * 2, 0.5)
         try:
             yield
         finally:

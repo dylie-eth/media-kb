@@ -309,7 +309,8 @@ class Run:
                 outcome = Failed(classify(e))
             finally:
                 tokens.release()
-            self.commit(item, outcome)
+            with self.write_lock():
+                self.commit(item, outcome)
 
         try:
             async with asyncio.TaskGroup() as tg:
@@ -327,7 +328,12 @@ class Run:
         except* BudgetExceeded:
             self.tally.budget_exceeded = True
         finally:
-            self.store.recover(self.settings.project.tmp_dir)
+            with self.write_lock():
+                self.store.recover(self.settings.project.tmp_dir)
+
+    def write_lock(self) -> contextlib.AbstractContextManager[None]:
+        """Short critical section for bundle and state writes; `mkb fill put` interleaves between them."""
+        return self.store.write_lock(self.settings.project.lock_timeout_s)
 
     def commit(self, item: ItemState, outcome: Outcome) -> None:
         """Loop thread: the single writer of state."""
@@ -727,6 +733,12 @@ class Run:
         )
 
     def finalize(self, *, wiki_llm: bool) -> KbSnapshot:
+        """One critical section: renames, retags, manifest, indexes, wiki. Puts wait for it (long only
+        when wiki synthesis calls an LLM)."""
+        with self.write_lock():
+            return self._finalize(wiki_llm=wiki_llm)
+
+    def _finalize(self, *, wiki_llm: bool) -> KbSnapshot:
         self._apply_renames()
         self._retag()
         snap = self.snapshot()
@@ -775,8 +787,9 @@ def run_kb(
     t0 = time.monotonic()
     providers = Providers(settings, secrets, overrides)
     try:
-        with store.writer_lock():
-            store.recover(settings.project.tmp_dir)
+        with store.run_lock():
+            with store.write_lock(settings.project.lock_timeout_s):
+                store.recover(settings.project.tmp_dir)
             run_id = store.begin_run(kb, opts.command)
             run = Run(kb, settings, providers, store, run_id, utcnow(), lanes, force=opts.force)
             discovered = run.collect(opts.source) if opts.collect else 0
@@ -809,7 +822,8 @@ def run_kb(
                 finished_at=utcnow(),
             )
             if report.changed_files:
-                run.writer.append_log(report.finished_at.date().isoformat(), render_log_entry(report))
+                with run.write_lock():
+                    run.writer.append_log(report.finished_at.date().isoformat(), render_log_entry(report))
             store.end_run(report)
             if not index_ok:
                 log.warning("run finished; search index is stale (mkb index %s)", kb)
@@ -838,8 +852,9 @@ def _process_and_finalize(run: Run, opts: RunOptions, secrets: Secrets) -> None:
         except KeyboardInterrupt:
             run.tally.interrupted = True
         finally:
-            run.lanes.shutdown(wait=True)
-            run.store.recover(settings.project.tmp_dir)
+            run.lanes.shutdown(wait=True)  # drain lane threads before scratch is wiped
+            with run.write_lock():
+                run.store.recover(settings.project.tmp_dir)
     if opts.wiki or opts.process:
         run.finalize(wiki_llm=opts.wiki and opts.wiki_llm and _llm_ok(settings, secrets, providers))
 
@@ -870,10 +885,11 @@ def render_all(kb: str, settings: Settings) -> int:
     writer = KbWriter(kb_dir, utcnow())
     store = StateStore(settings.project.state_dir / "mkb.db")
     try:
-        recs = [retag(settings.kb(kb), store, kb, r) for r in read_records(kb_dir)]
+        with store.write_lock(settings.project.lock_timeout_s):
+            recs = [retag(settings.kb(kb), store, kb, r) for r in read_records(kb_dir)]
+            report = writer.apply([c for r in recs for c in (render_note(r, kb), render_sidecar(r))])
     finally:
         store.close()
-    report = writer.apply([c for r in recs for c in (render_note(r, kb), render_sidecar(r))])
     return len(report.written)
 
 
@@ -901,7 +917,7 @@ def requeue(
 ) -> int:
     store = StateStore(settings.project.state_dir / "mkb.db")
     try:
-        with store.writer_lock():
+        with store.run_lock(), store.write_lock(settings.project.lock_timeout_s):
             n = 0
             for item in store.items(kb, statuses):
                 if keys is not None and item.key not in keys:
@@ -922,7 +938,7 @@ def rebuild_state(kb: str, settings: Settings) -> int:
     store = StateStore(settings.project.state_dir / "mkb.db")
     n = 0
     try:
-        with store.writer_lock():
+        with store.run_lock(), store.write_lock(settings.project.lock_timeout_s):
             for rec in read_records(settings.kb_dir(kb)):
                 a = rec.attribution
                 for ref in a.collections:
@@ -975,33 +991,38 @@ def refresh_stats(
             if (cursor := page.next_cursor) is None:
                 break
     kb_dir = settings.kb_dir(kb)
-    renamed = set(relocate_by_uid(kb_dir, current))
-    changes: list[FileChange] = []
-    for rec in read_records(kb_dir):
-        found = fresh.get(rec.key)
-        stats = found.stats if found is not None else None
-        c = rec.attribution.creator
-        handle = current.get(c.platform_user_id or "")
-        new_creator = c.model_copy(update={"handle": handle}) if handle and handle != c.handle else c
-        if found is not None and found.creator and (found.creator.bio or found.creator.bio_link):
-            extras = (("bio", found.creator.bio), ("bio_link", found.creator.bio_link))
-            upd = {k: v for k, v in extras if v and getattr(new_creator, k) is None}
-            if upd:
-                new_creator = new_creator.model_copy(update=upd)
-        new_meta = rec.meta
-        if stats is not None and stats != rec.meta.stats:
-            new_meta = rec.meta.model_copy(update={"stats": stats})
-        if found is not None and found.caption and not rec.meta.caption:
-            tags = found.hashtags or rec.meta.hashtags
-            new_meta = new_meta.model_copy(update={"caption": found.caption, "hashtags": tags})
-        if new_creator is c and new_meta is rec.meta and rec.attribution.video_id not in renamed:
-            continue
-        attr = rec.attribution.model_copy(update={"creator": new_creator})
-        if new_meta.creator != new_creator:
-            new_meta = new_meta.model_copy(update={"creator": new_creator})
-        new = rec.model_copy(update={"attribution": attr, "meta": new_meta}).roundtrip()
-        changes += [render_note(new, kb), render_sidecar(new)]
-    return len(KbWriter(kb_dir, utcnow()).apply(changes).written)
+    store = StateStore(settings.project.state_dir / "mkb.db")
+    try:
+        with store.write_lock(settings.project.lock_timeout_s):
+            renamed = set(relocate_by_uid(kb_dir, current))
+            changes: list[FileChange] = []
+            for rec in read_records(kb_dir):
+                found = fresh.get(rec.key)
+                stats = found.stats if found is not None else None
+                c = rec.attribution.creator
+                handle = current.get(c.platform_user_id or "")
+                new_creator = c.model_copy(update={"handle": handle}) if handle and handle != c.handle else c
+                if found is not None and found.creator and (found.creator.bio or found.creator.bio_link):
+                    extras = (("bio", found.creator.bio), ("bio_link", found.creator.bio_link))
+                    upd = {k: v for k, v in extras if v and getattr(new_creator, k) is None}
+                    if upd:
+                        new_creator = new_creator.model_copy(update=upd)
+                new_meta = rec.meta
+                if stats is not None and stats != rec.meta.stats:
+                    new_meta = rec.meta.model_copy(update={"stats": stats})
+                if found is not None and found.caption and not rec.meta.caption:
+                    tags = found.hashtags or rec.meta.hashtags
+                    new_meta = new_meta.model_copy(update={"caption": found.caption, "hashtags": tags})
+                if new_creator is c and new_meta is rec.meta and rec.attribution.video_id not in renamed:
+                    continue
+                attr = rec.attribution.model_copy(update={"creator": new_creator})
+                if new_meta.creator != new_creator:
+                    new_meta = new_meta.model_copy(update={"creator": new_creator})
+                new = rec.model_copy(update={"attribution": attr, "meta": new_meta}).roundtrip()
+                changes += [render_note(new, kb), render_sidecar(new)]
+            return len(KbWriter(kb_dir, utcnow()).apply(changes).written)
+    finally:
+        store.close()
 
 
 __all__ = [

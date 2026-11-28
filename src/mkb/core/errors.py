@@ -60,7 +60,11 @@ class ProviderUnavailable(MkbError):
 
 
 class RunActive(MkbError):
-    """Another mkb process holds state/mkb.lock."""
+    """Another mkb run holds state/mkb.run.lock."""
+
+
+class LockTimeout(MkbError):
+    """state/mkb.lock stayed held for longer than project.lock_timeout_s."""
 
 
 class BreakerOpen(MkbError):

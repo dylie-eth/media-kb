@@ -1,9 +1,11 @@
-"""Pending / put for external fill (visuals, summaries, wiki). Same models and renderer as the LLM path."""
+"""Pending / put for external fill (visuals, summaries, wiki). Same models and renderer as the LLM
+path. Every put holds state/mkb.lock, so it interleaves safely with a run."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -39,6 +41,7 @@ from mkb.pipeline.tags import retag, source_tags
 from mkb.state.store import StateStore
 
 type Stage = Literal["visual", "summary", "wiki"]
+type RecordStage = Literal["visual", "summary"]
 
 _ENRICHMENT = re.compile(r"<!-- mkb:enrichment -->(.*?)<!-- /mkb:enrichment -->", re.DOTALL)
 
@@ -187,81 +190,94 @@ def _attach_summary(
     return rec.model_copy(update={"summary": summary, "provenance": prov}).roundtrip()
 
 
-def _write(kb: str, settings: Settings, rec: VideoRecord) -> VideoRecord:
-    kb_dir = settings.kb_dir(kb)
-    writer = KbWriter(kb_dir, utcnow())
+@contextmanager
+def _locked(settings: Settings) -> Generator[StateStore]:
+    """The write lock for one put. Waits for a run's short write (or another put), up to
+    project.lock_timeout_s. Reads happen inside it too, so a put never writes over a newer file."""
     store = StateStore(settings.project.state_dir / "mkb.db")
     try:
-        rec = retag(settings.kb(kb), store, kb, rec)
-        writer.apply([render_note(rec, kb), render_sidecar(rec)])
-        recs = read_records(kb_dir)
-        statuses = {i.key: i.status for i in store.items(kb)}
-        item = store.get(kb, rec.key)
-        sha = sha256_file(kb_dir / rec.note_relpath())
-        if item is not None:
-            store.transition(item, item.status, gaps=rec.gaps(), content_sha256=sha)
-        rows = [
-            ManifestRow.project(
-                r,
-                statuses.get(r.key, Status.DONE),
-                sha if r.key == rec.key else sha256_file(kb_dir / r.note_relpath()),
-            )
-            for r in recs
-        ]
-        writer.apply([render_manifest(rows)])
+        with store.write_lock(settings.project.lock_timeout_s):
+            yield store
     finally:
         store.close()
+
+
+def _write(kb: str, settings: Settings, store: StateStore, rec: VideoRecord) -> VideoRecord:
+    kb_dir = settings.kb_dir(kb)
+    writer = KbWriter(kb_dir, utcnow())
+    rec = retag(settings.kb(kb), store, kb, rec)
+    writer.apply([render_note(rec, kb), render_sidecar(rec)])
+    recs = read_records(kb_dir)
+    statuses = {i.key: i.status for i in store.items(kb)}
+    item = store.get(kb, rec.key)
+    sha = sha256_file(kb_dir / rec.note_relpath())
+    if item is not None:
+        store.transition(item, item.status, gaps=rec.gaps(), content_sha256=sha)
+    rows = [
+        ManifestRow.project(
+            r,
+            statuses.get(r.key, Status.DONE),
+            sha if r.key == rec.key else sha256_file(kb_dir / r.note_relpath()),
+        )
+        for r in recs
+    ]
+    writer.apply([render_manifest(rows)])
     return rec
 
 
 def put_wiki(kb: str, settings: Settings, secrets: Secrets, slug: str, raw: str) -> str:
     kb_dir = settings.kb_dir(kb)
-    grouped = topic_groups(read_records(kb_dir))
-    if slug not in grouped:
-        raise ConfigError(f"no wiki topic {slug!r} in {kb}")
-    name, members = grouped[slug]
-    members_ids = {r.attribution.video_id for r in members}
-    synthesis = CheckedSynthesis.model_validate_json(raw, context={"members": members_ids})
-    compiler = MkbCompiler(settings, secrets)
-    change = compiler.write_synthesis(kb_dir, slug, name, members, synthesis, synthesized_by="fill-put")
-    KbWriter(kb_dir, utcnow()).apply([change])
+    with _locked(settings):
+        grouped = topic_groups(read_records(kb_dir))
+        if slug not in grouped:
+            raise ConfigError(f"no wiki topic {slug!r} in {kb}")
+        name, members = grouped[slug]
+        members_ids = {r.attribution.video_id for r in members}
+        synthesis = CheckedSynthesis.model_validate_json(raw, context={"members": members_ids})
+        compiler = MkbCompiler(settings, secrets)
+        change = compiler.write_synthesis(kb_dir, slug, name, members, synthesis, synthesized_by="fill-put")
+        KbWriter(kb_dir, utcnow()).apply([change])
     return change.path
 
 
-def put(kb: str, settings: Settings, secrets: Secrets, stage: Stage, video_id: str, raw: str) -> VideoRecord:
+def put(
+    kb: str, settings: Settings, secrets: Secrets, stage: RecordStage, video_id: str, raw: str
+) -> VideoRecord:
     kb_dir = settings.kb_dir(kb)
-    side = find_sidecar(kb_dir, video_id)
-    if side is None:
-        raise ConfigError(f"no sidecar for video {video_id} in {kb}")
-    rec = VideoRecord.model_validate_json(side.read_text())
-    from mkb.pipeline.run import Providers
+    with _locked(settings) as store:
+        side = find_sidecar(kb_dir, video_id)
+        if side is None:
+            raise ConfigError(f"no sidecar for video {video_id} in {kb}")
+        rec = VideoRecord.model_validate_json(side.read_text())
+        from mkb.pipeline.run import Providers
 
-    fps = Providers(settings, secrets).fingerprints()
-    run_id = f"fill-put-{stage}-{utcnow().strftime('%Y%m%dT%H%M%SZ')}"
-    tool = ToolInfo(name="fill-put", version=stage)
-    if stage == "visual":
-        submitted = FrameObservations.model_validate_json(raw)
-        if len(submitted.frames) != len(rec.frames):
-            raise ConfigError(f"expected {len(rec.frames)} frame observations, got {len(submitted.frames)}")
-        obs = FrameObservations(
-            frames=tuple(
-                FrameObs(
-                    t=f.t_s,
-                    scene=f.scene_idx,
-                    description=o.description,
-                    on_screen_text=o.on_screen_text,
+        fps = Providers(settings, secrets).fingerprints()
+        run_id = f"fill-put-{stage}-{utcnow().strftime('%Y%m%dT%H%M%SZ')}"
+        tool = ToolInfo(name="fill-put", version=stage)
+        if stage == "visual":
+            submitted = FrameObservations.model_validate_json(raw)
+            if len(submitted.frames) != len(rec.frames):
+                n, got = len(rec.frames), len(submitted.frames)
+                raise ConfigError(f"expected {n} frame observations, got {got}")
+            obs = FrameObservations(
+                frames=tuple(
+                    FrameObs(
+                        t=f.t_s,
+                        scene=f.scene_idx,
+                        description=o.description,
+                        on_screen_text=o.on_screen_text,
+                    )
+                    for f, o in zip(rec.frames, submitted.frames, strict=True)
                 )
-                for f, o in zip(rec.frames, submitted.frames, strict=True)
             )
+            rec = _attach_visual(rec, obs, tool, fingerprint=fps["observe"], run_id=run_id)
+            rec = _write(kb, settings, store, rec)
+            MediaStore(kb_dir).drop_frames(video_id)
+            return rec
+        if Gap.VISUAL in rec.gaps():
+            raise ConfigError(f"{video_id} still has a visual gap; fill visuals before the summary")
+        summary = VideoSummary.model_validate_json(
+            raw, context={"timeline": timeline_of(rec), "vocabulary": settings.kb(kb).tags}
         )
-        rec = _attach_visual(rec, obs, tool, fingerprint=fps["observe"], run_id=run_id)
-        rec = _write(kb, settings, rec)
-        MediaStore(kb_dir).drop_frames(video_id)
-        return rec
-    if Gap.VISUAL in rec.gaps():
-        raise ConfigError(f"{video_id} still has a visual gap; fill visuals before the summary")
-    summary = VideoSummary.model_validate_json(
-        raw, context={"timeline": timeline_of(rec), "vocabulary": settings.kb(kb).tags}
-    )
-    rec = _attach_summary(rec, summary, tool, fingerprint=fps["summary"], run_id=run_id)
-    return _write(kb, settings, rec)
+        rec = _attach_summary(rec, summary, tool, fingerprint=fps["summary"], run_id=run_id)
+        return _write(kb, settings, store, rec)

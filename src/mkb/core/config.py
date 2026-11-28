@@ -38,6 +38,7 @@ class ProjectCfg(Section):
     tmp_dir: Path = Path("tmp")
     model_cache_dir: Path = Path("model-cache")  # not .cache: survives box replacement
     min_free_disk_gb: float = 5.0
+    lock_timeout_s: float = Field(default=300.0, gt=0)  # how long a write waits for state/mkb.lock
 
 
 class PrivacyCfg(Section):
