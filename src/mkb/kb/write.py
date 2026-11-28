@@ -16,6 +16,15 @@ _AT = re.compile(rb"^  at: '?([0-9TZ:+.-]+)'?$", re.MULTILINE)
 _REGION = re.compile(r"(<!-- mkb:(\w+) -->)(.*?)(<!-- /mkb:\2 -->)", re.DOTALL)
 
 
+def set_region(page: str, name: str, body: str) -> str:
+    """Set the text of `<!-- mkb:name -->` on a page: replace it, or append the region at the end."""
+    block = f"<!-- mkb:{name} -->\n{body.strip()}\n<!-- /mkb:{name} -->"
+    for m in _REGION.finditer(page):
+        if m.group(2) == name:
+            return page[: m.start()] + block + page[m.end() :]
+    return f"{page.rstrip()}\n\n{block}\n"
+
+
 class KbWriter:
     def __init__(self, kb_dir: Path, now: datetime) -> None:
         self.kb_dir = kb_dir.resolve()

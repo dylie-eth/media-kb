@@ -32,6 +32,7 @@ from mkb.core.types import Kind
 from mkb.kb.validate import validate_bundle
 from mkb.pipeline.fill import pending as fill_pending
 from mkb.pipeline.fill import put as fill_put
+from mkb.pipeline.fill import put_enrichment as fill_put_enrichment
 from mkb.pipeline.fill import put_wiki as fill_put_wiki
 from mkb.pipeline.registry import available
 from mkb.pipeline.run import (
@@ -57,7 +58,9 @@ app = typer.Typer(
 state_app = typer.Typer(no_args_is_help=True, help="State database maintenance.")
 schema_app = typer.Typer(no_args_is_help=True, help="JSON Schemas for the file formats.")
 config_app = typer.Typer(no_args_is_help=True, help="Inspect configuration.")
-fill_app = typer.Typer(no_args_is_help=True, help="External fill: visuals, then summaries.")
+fill_app = typer.Typer(
+    no_args_is_help=True, help="External fill: visuals, then summaries; wiki and creator enrichment."
+)
 app.add_typer(state_app, name="state")
 app.add_typer(schema_app, name="schema")
 app.add_typer(config_app, name="config")
@@ -418,18 +421,28 @@ def fill_pending_cmd(
 def fill_put_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from config [kbs.<name>].")],
     stage: Annotated[
-        Literal["visual", "summary", "wiki"], typer.Option("--stage", help="visual, summary, wiki.")
+        Literal["visual", "summary", "wiki", "enrichment"],
+        typer.Option("--stage", help="visual, summary, wiki, enrichment."),
     ],
-    video_id: Annotated[str, typer.Argument(help="TikTok video id, or topic slug for --stage wiki.")],
-    src: Annotated[Path, typer.Argument(help="JSON file matching the stage schema.")],
+    target: Annotated[
+        str,
+        typer.Argument(help="Video id; topic slug for --stage wiki; creator slug for --stage enrichment."),
+    ],
+    src: Annotated[
+        Path, typer.Argument(help="JSON file matching the stage schema; markdown for --stage enrichment.")
+    ],
 ) -> None:
-    """Validate and write through the same renderer as the LLM path. Visuals, summaries, then wiki."""
+    """Validate and write through the same renderer as the LLM path. Waits for state/mkb.lock (up to
+    project.lock_timeout_s), so it is safe during a run."""
     settings, secrets = _load()
-    if stage == "wiki":
-        out.print(f"wrote {fill_put_wiki(kb, settings, secrets, video_id, src.read_text())}")
-        return
-    rec = fill_put(kb, settings, secrets, stage, video_id, src.read_text())
-    out.print(f"wrote {rec.note_relpath()}")
+    text = src.read_text()
+    match stage:
+        case "wiki":
+            out.print(f"wrote {fill_put_wiki(kb, settings, secrets, target, text)}")
+        case "enrichment":
+            out.print(f"wrote {fill_put_enrichment(kb, settings, secrets, target, text)}")
+        case "visual" | "summary":
+            out.print(f"wrote {fill_put(kb, settings, secrets, stage, target, text).note_relpath()}")
 
 
 @app.command()

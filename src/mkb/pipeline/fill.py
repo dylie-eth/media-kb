@@ -1,5 +1,5 @@
-"""Pending / put for external fill (visuals, summaries, wiki). Same models and renderer as the LLM
-path. Every put holds state/mkb.lock, so it interleaves safely with a run."""
+"""Pending / put for external fill (visuals, summaries, wiki, creator enrichment). Same models and
+renderer as the LLM path. Every put holds state/mkb.lock, so it interleaves safely with a run."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from mkb.core.config import KBCfg, Secrets, Settings
 from mkb.core.errors import ConfigError
 from mkb.core.fsutil import sha256_file
 from mkb.core.models import (
+    FileChange,
     FrameObs,
     FrameObservations,
     ManifestRow,
@@ -36,7 +37,7 @@ from mkb.kb.wiki import (
     topic_groups,
     topic_inputs_sha,
 )
-from mkb.kb.write import KbWriter
+from mkb.kb.write import KbWriter, set_region
 from mkb.pipeline.tags import retag, source_tags
 from mkb.state.store import StateStore
 
@@ -238,6 +239,25 @@ def put_wiki(kb: str, settings: Settings, secrets: Secrets, slug: str, raw: str)
         change = compiler.write_synthesis(kb_dir, slug, name, members, synthesis, synthesized_by="fill-put")
         KbWriter(kb_dir, utcnow()).apply([change])
     return change.path
+
+
+def put_enrichment(kb: str, settings: Settings, secrets: Secrets, slug: str, text: str) -> str:
+    """Set the `<!-- mkb:enrichment -->` region of wiki/creators/<slug>.md. Creates the page when the
+    run has not compiled it yet. Later `mkb wiki` runs keep the region; summary payloads include it."""
+    body = text.strip()
+    if not body:
+        raise ConfigError("enrichment text is empty")
+    if "<!--" in body:
+        raise ConfigError("enrichment text must not contain HTML comments (mkb region markers)")
+    kb_dir = settings.kb_dir(kb)
+    with _locked(settings):
+        members = [r for r in read_records(kb_dir) if r.attribution.creator.slug == slug]
+        if not members:
+            raise ConfigError(f"no notes by creator {slug!r} in {kb}")
+        page = MkbCompiler(settings, secrets).creator_page(kb_dir, slug, members)
+        content = set_region(page.content.decode(), "enrichment", body)
+        KbWriter(kb_dir, utcnow()).apply([FileChange(path=page.path, content=content.encode(), kind="wiki")])
+    return page.path
 
 
 def put(

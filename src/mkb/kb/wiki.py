@@ -179,31 +179,35 @@ class MkbCompiler:
             names[slug][name] += 1
         changes: list[FileChange] = []
         for folder, members in sorted(by_creator.items()):
-            c = members[0].attribution.creator
-            extra = {
-                "members": len(members),
-                "handle": c.handle,
-                "profile_url": c.profile_url,
-                "platform_user_id": c.platform_user_id,
-            }
-            if c.bio:
-                extra["bio"] = c.bio
-            if c.bio_link:
-                extra["bio_link"] = c.bio_link
-            head = _page("Creator", c.handle, f"Videos by {c.handle} in this KB.", members, "../..", extra)
-            lines = [f"Profile: [{c.handle}]({c.profile_url})"]
-            if c.bio:
-                lines.append(f"Bio: {c.bio}")
-            if c.bio_link:
-                lines.append(f"Bio link: {c.bio_link}")
-            lines.append(f"Notes: [{folder}/](../../{NOTES}/{folder}/index.md)")
-            body = _auto("\n".join(lines) + f"\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
-            changes.append(self._merge(kb_dir, f"wiki/creators/{folder}.md", head + body))
+            changes.append(self.creator_page(kb_dir, folder, members))
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
         changes += self._indexes(kb, kb_dir, by_creator, topics, names)
         changes += self._tag_pages(kb)
         return tuple(changes)
+
+    def creator_page(self, kb_dir: Path, folder: str, members: Sequence[VideoRecord]) -> FileChange:
+        """wiki/creators/<folder>.md, merged with the page on disk (regions outside mkb:auto are kept)."""
+        c = members[0].attribution.creator
+        extra = {
+            "members": len(members),
+            "handle": c.handle,
+            "profile_url": c.profile_url,
+            "platform_user_id": c.platform_user_id,
+        }
+        if c.bio:
+            extra["bio"] = c.bio
+        if c.bio_link:
+            extra["bio_link"] = c.bio_link
+        head = _page("Creator", c.handle, f"Videos by {c.handle} in this KB.", members, "../..", extra)
+        lines = [f"Profile: [{c.handle}]({c.profile_url})"]
+        if c.bio:
+            lines.append(f"Bio: {c.bio}")
+        if c.bio_link:
+            lines.append(f"Bio link: {c.bio_link}")
+        lines.append(f"Notes: [{folder}/](../../{NOTES}/{folder}/index.md)")
+        body = _auto("\n".join(lines) + f"\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
+        return self._merge(kb_dir, f"wiki/creators/{folder}.md", head + body)
 
     def _tag_pages(self, kb: KbSnapshot) -> list[FileChange]:
         """wiki/tags/<tag>.md for every tag in use or in the vocabulary, plus wiki/tags/index.md. Fully

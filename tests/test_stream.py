@@ -1,4 +1,5 @@
-"""The write lock: fill puts wait for a run's short writes and never clobber each other."""
+"""The write lock: fill puts (records, wiki, creator enrichment) wait for a run's short writes and never
+clobber each other."""
 
 from __future__ import annotations
 
@@ -12,10 +13,12 @@ import pytest
 from mkb.core.config import Settings, load_secrets
 from mkb.core.errors import LockTimeout
 from mkb.core.models import VideoRecord
+from mkb.core.status import Status
 from mkb.core.types import Gap
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.render import timeline_of
-from mkb.pipeline.fill import put
+from mkb.kb.validate import validate_bundle
+from mkb.pipeline.fill import creator_enrichment, pending, put, put_enrichment
 from mkb.pipeline.run import run_kb
 from mkb.state.store import StateStore
 from mkb.testing.fakes import FAKES, FakeLlm
@@ -84,3 +87,26 @@ def test_put_waits_for_a_write_and_runs_during_a_run(project: Path) -> None:
             put("demo", short, load_secrets(), "summary", rec.attribution.video_id, "{}")
     finally:
         store.close()
+
+
+def test_enrichment_put_creates_the_creator_page_and_wiki_keeps_it(project: Path) -> None:
+    s = _summary_off()
+    run_kb("demo", s, load_secrets(), OPTS, overrides=FAKES)
+    kb = project / "kbs" / "demo"
+    page = kb / "wiki" / "creators" / "fitcoach.md"
+    page.unlink()  # as for a creator the run has not compiled yet
+    src = "- Beacons: https://beacons.ai/fitcoach. Sheet of finds"
+    assert put_enrichment("demo", s, load_secrets(), "fitcoach", src) == "wiki/creators/fitcoach.md"
+    assert creator_enrichment(kb, "fitcoach") == src
+    assert "<!-- mkb:auto -->" in page.read_text()
+    item = next(i for i in pending("demo", s, "summary")["items"] if "fitcoach" in i["note_path"])
+    assert item["creator_enrichment"] == src
+    run_kb("demo", s, load_secrets(), OPTS, overrides=FAKES)  # finalize recompiles the page
+    assert creator_enrichment(kb, "fitcoach") == src
+    put_enrichment("demo", s, load_secrets(), "fitcoach", "- nothing useful on the profile")
+    assert creator_enrichment(kb, "fitcoach") == "- nothing useful on the profile"
+    assert page.read_text().count("<!-- mkb:enrichment -->") == 1
+    assert validate_bundle(kb) == []
+    store = StateStore(project / "state" / "mkb.db")
+    assert Status.PROCESSING not in {i.status for i in store.items("demo")}
+    store.close()
