@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -78,6 +79,25 @@ def split_frontmatter(text: str) -> tuple[dict[str, object], str]:
 
 
 SCRATCH = "mkb"  # reserved under project.tmp_dir; recover wipes only this tree
+
+
+# Characters str.splitlines() treats as line breaks that JSON leaves raw inside strings. Escaped on
+# write so every JSONL consumer (ours, jq, editors, JavaScript) sees one document per line.
+_JSONL_ESCAPE = str.maketrans({"\u2028": "\\u2028", "\u2029": "\\u2029", "\x85": "\\u0085"})
+
+
+def jsonl_dumps(docs: Iterable[str]) -> bytes:
+    """JSONL bytes from JSON documents: one per line, `\n` only, U+2028/U+2029/U+0085 escaped."""
+    lines = [d.translate(_JSONL_ESCAPE) for d in docs]
+    return ("\n".join(lines) + ("\n" if lines else "")).encode()
+
+
+def jsonl_lines(text: str) -> Iterator[tuple[int, str]]:
+    """(line number, line) for each non-blank JSONL line. Splits on `\n` only, never on the Unicode
+    line breaks that `str.splitlines()` also honors (they can sit raw inside JSON strings)."""
+    for i, line in enumerate(text.split("\n"), 1):
+        if line.strip():
+            yield i, line
 
 
 def scratch_root(tmp_dir: Path) -> Path:

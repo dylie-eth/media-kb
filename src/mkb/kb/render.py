@@ -11,9 +11,9 @@ from typing import Any, Final
 import jinja2
 
 from mkb import __version__
-from mkb.core.fsutil import dump_yaml
+from mkb.core.fsutil import dump_yaml, jsonl_dumps
 from mkb.core.models import FileChange, KbSnapshot, ManifestRow, RunReport, Timeline, VideoRecord
-from mkb.core.paths import NOTES, note_folder
+from mkb.core.paths import MANIFEST, NOTES, note_folder
 from mkb.core.status import Status
 from mkb.core.types import Gap
 from mkb.kb.timeline import merge_timeline, mmss
@@ -198,10 +198,8 @@ def render_sidecar(rec: VideoRecord) -> FileChange:
 
 
 def render_manifest(rows: list[ManifestRow]) -> FileChange:
-    lines = [r.model_dump_json() for r in sorted(rows, key=lambda r: r.video_id)]
-    return FileChange(
-        path="manifest.jsonl", content=("\n".join(lines) + ("\n" if lines else "")).encode(), kind="manifest"
-    )
+    docs = (r.model_dump_json() for r in sorted(rows, key=lambda r: r.video_id))
+    return FileChange(path=MANIFEST, content=jsonl_dumps(docs), kind="manifest")
 
 
 def topic_slug(topic: str) -> str:

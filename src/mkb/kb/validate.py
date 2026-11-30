@@ -9,9 +9,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from mkb.core.fsutil import split_frontmatter
+from mkb.core.fsutil import jsonl_lines, split_frontmatter
 from mkb.core.models import ManifestRow, VideoRecord
-from mkb.core.paths import MEDIA_SUFFIXES, MediaStore
+from mkb.core.paths import MANIFEST, MEDIA_SUFFIXES, MediaStore
 
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
 _FOOTREF = re.compile(r"\[\^([A-Za-z0-9_-]+)\](?!:)")
@@ -105,9 +105,9 @@ def validate_bundle(kb_dir: Path, *, only: set[Path] | None = None) -> list[Prob
                         probs.append(Problem(r, f"sidecar says the note lives at {rec.note_relpath()}"))
                 except ValidationError as e:
                     probs.append(Problem(rel(side), f"sidecar does not parse: {e.error_count()} errors"))
-    man = kb_dir / "manifest.jsonl"
+    man = kb_dir / MANIFEST
     if man.exists():
-        for i, line in enumerate(man.read_text().splitlines(), 1):
+        for i, line in jsonl_lines(man.read_text()):
             try:
                 ManifestRow.model_validate_json(line)
             except ValidationError:

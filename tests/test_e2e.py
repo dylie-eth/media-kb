@@ -10,7 +10,7 @@ import pytest
 from mkb.core.config import Settings, load_secrets, load_settings
 from mkb.core.errors import NetworkError, RateLimited, Unavailable
 from mkb.core.fsutil import split_frontmatter
-from mkb.core.models import CollectionRef, Discovered
+from mkb.core.models import CollectionRef, Discovered, VideoRecord
 from mkb.core.status import Status
 from mkb.core.types import Gap, utcnow
 from mkb.kb.manifest import read_manifest, read_records
@@ -400,3 +400,23 @@ def test_error_classes_route_items(project: Path, clips: Path) -> None:
     requeue("remote", _settings(), statuses=[Status.RETRY])
     report = _run("remote")
     assert report.counts == {"gone": 1, "dead": 1, "done": 1}
+
+
+def test_unicode_line_breaks_in_a_caption_keep_one_manifest_row_per_line(project: Path) -> None:
+    _run()
+    kb = project / "kbs" / "demo"
+    side = next(kb.glob("notes/*/*.json"))
+    rec = VideoRecord.model_validate_json(side.read_text())
+    caption = "Step 1\u2028Step 2\u2029Step 3\x85done"
+    meta = rec.meta.model_copy(update={"caption": caption})
+    side.write_text(rec.model_copy(update={"meta": meta}).model_dump_json(indent=1))
+    _run(opts=RunOptions(collect=False, process=False, wiki_llm=False, index=False, command="wiki"))
+    text = (kb / "manifest.jsonl").read_text()
+    assert not any(c in text for c in "\u2028\u2029\x85")  # escaped by the shared writer
+    assert len(text.split("\n")) == 4 and len(text.splitlines()) == 3  # 3 rows, `\n` only
+    assert {r.key: r.caption for r in read_manifest(kb)}[rec.key] == caption
+    assert validate_bundle(kb) == []
+    # a manifest written raw (before escaping) still reads: readers split on `\n` only
+    (kb / "manifest.jsonl").write_text(text.replace("\\u2028", "\u2028").replace("\\u2029", "\u2029"))
+    assert {r.key: r.caption for r in read_manifest(kb)}[rec.key] == caption
+    assert validate_bundle(kb) == []
