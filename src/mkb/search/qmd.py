@@ -34,7 +34,7 @@ class QmdIndex:
     data_policy: ClassVar[DataPolicy] = DataPolicy.LOCAL
 
     def __init__(self, settings: Settings, secrets: Secrets, *, root: Path | None = None) -> None:
-        self.root = (root or Path.cwd()).resolve()
+        self.root = (root or settings.root).resolve()
 
     def _qmd(self, *args: str, timeout: float = 600, check: bool = True) -> str:
         return run(["qmd", *args], timeout=timeout, cwd=self.root, check=check).stdout

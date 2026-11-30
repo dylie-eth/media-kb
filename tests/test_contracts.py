@@ -11,7 +11,7 @@ from pydantic import BaseModel, SecretStr
 
 from mkb.acquire.export import ExportCollector
 from mkb.acquire.local import LocalFileDownloader, LocalFilesCollector, UrlListCollector
-from mkb.core.config import Secrets, Settings, load_secrets
+from mkb.core.config import KBCfg, Secrets, Settings, load_secrets
 from mkb.core.errors import RateLimited, ValidationFailed
 from mkb.core.fsutil import Workspace, split_frontmatter
 from mkb.core.models import (
@@ -236,7 +236,16 @@ def test_wiki_synthesis_rejects_citations_outside_the_page() -> None:
 
 def test_wiki_fill_put_survives_later_compile(tmp_path: Path) -> None:
     kb_dir, snap = _kb(tmp_path / "kbs" / "kb")
-    settings = S.model_copy(update={"project": S.project.model_copy(update={"kbs_dir": tmp_path / "kbs"})})
+    settings = S.model_copy(
+        update={
+            "project": S.project.model_copy(update={"kbs_dir": tmp_path / "kbs"}),
+            "kbs": {
+                "kb": KBCfg(
+                    title="kb", sources=(LocalFilesSrc(id="local", kind="local-files", path=tmp_path),)
+                )
+            },
+        }
+    )
     w = KbWriter(kb_dir, T0)
     w.apply(MkbCompiler(S, SEC).compile(snap, kb_dir, None))
     payload = pending("kb", settings, "wiki")

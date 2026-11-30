@@ -229,9 +229,13 @@ def _write(kb: str, settings: Settings, store: StateStore, rec: VideoRecord) -> 
 def put_wiki(kb: str, settings: Settings, secrets: Secrets, slug: str, raw: str) -> str:
     kb_dir = settings.kb_dir(kb)
     with _locked(settings):
-        grouped = topic_groups(read_records(kb_dir))
+        recs = read_records(kb_dir)
+        grouped = topic_groups(recs)
         if slug not in grouped:
-            raise ConfigError(f"no wiki topic {slug!r} in {kb}")
+            raise ConfigError(
+                f"no wiki topic {slug!r} in {kb}: {len(grouped)} topics from {len(recs)} notes under "
+                f"{kb_dir} (config loaded: {settings.layers()})"
+            )
         name, members = grouped[slug]
         members_ids = {r.attribution.video_id for r in members}
         synthesis = CheckedSynthesis.model_validate_json(raw, context={"members": members_ids})
@@ -267,7 +271,9 @@ def put(
     with _locked(settings) as store:
         side = find_sidecar(kb_dir, video_id)
         if side is None:
-            raise ConfigError(f"no sidecar for video {video_id} in {kb}")
+            raise ConfigError(
+                f"no sidecar for video {video_id} under {kb_dir} (config loaded: {settings.layers()})"
+            )
         rec = VideoRecord.model_validate_json(side.read_text())
         from mkb.pipeline.run import Providers
 

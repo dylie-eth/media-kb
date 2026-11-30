@@ -70,7 +70,7 @@ err = Console(stderr=True)
 
 
 class Ctx:
-    config: Path = Path("mkb.toml")
+    config: Path | None = None
     fake: bool = False
 
 
@@ -92,7 +92,12 @@ def _overrides() -> Mapping[tuple[Kind, str], str] | None:
 
 @app.callback()
 def main(
-    config: Annotated[Path, typer.Option("--config", "-c", help="Config file.")] = Path("mkb.toml"),
+    config: Annotated[
+        Path | None,
+        typer.Option(
+            "--config", "-c", help="Project mkb.toml. Default: $MKB_CONFIG, else the nearest in cwd or above."
+        ),
+    ] = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
     fake: Annotated[
         bool, typer.Option("--fake", hidden=True, help="Use fake network/model providers.")
@@ -124,7 +129,7 @@ def version() -> None:
 @app.command()
 def init(kb: Annotated[str, typer.Argument()] = "my-kb") -> None:
     """Create mkb.toml (if missing), .env.example, and the kbs/state/tmp folders."""
-    cfg = CTX.config
+    cfg = CTX.config or Path("mkb.toml")
     if not cfg.exists():
         cfg.write_text(INIT_TOML.format(kb=kb))
         out.print(f"wrote {cfg}; edit [kbs.{kb}] sources, then `mkb doctor`")
@@ -145,7 +150,7 @@ def doctor() -> None:
     ok_all = True
     try:
         settings, secrets = _load()
-        t.add_row("config", "yes", f"{CTX.config} ({len(settings.kbs)} KBs)")
+        t.add_row("config", "yes", f"{settings.layers()} ({len(settings.kbs)} KBs)")
         optional = {"mlx_audio", "mlx_vlm", "faster_whisper"}
         if settings.stt.resolved() == "faster-whisper":
             optional -= {"faster_whisper"}
@@ -219,6 +224,8 @@ def run(
 def status(kb: Annotated[str | None, typer.Argument()] = None) -> None:
     """Counts per status, last run, and recent errors."""
     settings, _ = _load()
+    if kb:
+        settings.kb(kb)  # unknown KB: say which config was loaded, not "empty"
     store = StateStore(settings.project.state_dir / "mkb.db")
     try:
         for name in [kb] if kb else sorted(settings.kbs):

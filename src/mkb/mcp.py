@@ -13,7 +13,7 @@ from mkb.pipeline.run import Providers
 from mkb.search.catalog import query as sql_query
 
 
-def serve(config: Path) -> None:
+def serve(config: Path | None) -> None:
     try:
         from fastmcp import FastMCP  # pyright: ignore[reportMissingImports]
     except ImportError:

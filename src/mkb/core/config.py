@@ -1,4 +1,7 @@
-"""Layered config: defaults, user file, cwd mkb.toml, cwd mkb.local.toml, MKB_* env.
+"""Layered config: defaults, user file, project mkb.toml, its sibling mkb.local.toml, MKB_* env.
+
+The project file is `--config`, else `$MKB_CONFIG`, else the nearest mkb.toml in cwd or a parent
+directory, so commands work from any subdirectory of the project.
 
 TOML files are loaded by `TomlConfigSettingsSource` (`deep_merge=True`). Path fields are
 resolved against the file that set them; leftovers (defaults and env) against cwd.
@@ -15,7 +18,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -131,7 +134,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="MKB_", env_nested_delimiter="__", extra="forbid", frozen=True
     )
-    toml_path: ClassVar[Path | None] = None  # explicit project file; else cwd / mkb.toml
+    toml_path: ClassVar[Path | None] = None  # the project file being loaded (set by load_settings)
+    _root: Path = PrivateAttr(default_factory=Path.cwd)
+    _project_file: Path | None = PrivateAttr(default=None)
 
     project: ProjectCfg = ProjectCfg()
     privacy: PrivacyCfg = PrivacyCfg()
@@ -177,14 +182,28 @@ class Settings(BaseSettings):
             _TomlSource(settings_cls, toml_file=_toml_files(cls.toml_path), deep_merge=True),
         )
 
+    @property
+    def root(self) -> Path:
+        """The project directory: where mkb.toml is, or cwd when there is none. Relative defaults,
+        `.env`, and the `.qmd/` index live here."""
+        return self._root
+
+    def layers(self) -> str:
+        """The config files that exist and were loaded, for error messages."""
+        found = [str(p) for p in _toml_files(self._project_file) if p.is_file()]
+        return ", ".join(found) or "none (no mkb.toml in cwd or a parent; set --config or MKB_CONFIG)"
+
     def kb(self, name: str) -> KBCfg:
         try:
             return self.kbs[name]
         except KeyError:
             known = ", ".join(sorted(self.kbs)) or "none"
-            raise ConfigError(f"unknown KB {name!r} (known: {known}); add [kbs.{name}] to mkb.toml") from None
+            raise ConfigError(
+                f"unknown KB {name!r} (known: {known}); config loaded: {self.layers()}"
+            ) from None
 
     def kb_dir(self, name: str) -> Path:
+        self.kb(name)  # an unknown KB fails here, not later as an empty bundle
         return self.project.kbs_dir / name
 
     def config_sha(self) -> str:
@@ -224,8 +243,32 @@ def user_config_path() -> Path:
 
 def _toml_files(project_path: Path | None) -> list[Path]:
     """Lowest to highest: user file, project mkb.toml, sibling mkb.local.toml."""
-    project = project_path or Path("mkb.toml")
-    return [user_config_path(), project, project.with_name("mkb.local.toml")]
+    if project_path is None:
+        return [user_config_path()]
+    return [user_config_path(), project_path, project_path.with_name("mkb.local.toml")]
+
+
+def _has_config(d: Path) -> bool:
+    return (d / "mkb.toml").is_file() or (d / "mkb.local.toml").is_file()
+
+
+def _project_file(given: Path, what: str) -> Path:
+    """A project mkb.toml from `--config` / MKB_CONFIG: a config file, or the project directory."""
+    path = given.expanduser().resolve()
+    if path.is_dir() and _has_config(path):
+        return path / "mkb.toml"
+    if path.is_file():
+        return path
+    raise ConfigError(f"{what} is not a config file or a directory with mkb.toml / mkb.local.toml: {given}")
+
+
+def find_project_config(start: Path | None = None) -> Path | None:
+    """`$MKB_CONFIG` when set, else `mkb.toml` in the nearest directory (cwd or a parent) that has an
+    mkb.toml or mkb.local.toml. The returned mkb.toml may be absent when only the local file exists."""
+    if env := os.environ.get("MKB_CONFIG"):
+        return _project_file(Path(env), "MKB_CONFIG")
+    here = (start or Path.cwd()).resolve()
+    return next((d / "mkb.toml" for d in (here, *here.parents) if _has_config(d)), None)
 
 
 def _abs(value: str | Path, root: Path) -> Path:
@@ -264,9 +307,9 @@ class _TomlSource(TomlConfigSettingsSource):
         return _resolve_paths(super()._read_file(file_path), root)
 
 
-def _expand(settings: Settings) -> Settings:
-    """Resolve remaining relative paths (defaults and env) against the current working directory."""
-    root = Path.cwd()
+def _expand(settings: Settings, project_file: Path | None) -> Settings:
+    """Resolve remaining relative paths (defaults and env) against the project directory."""
+    root = project_file.parent if project_file is not None else Path.cwd()
     proj = settings.project
     proj = proj.model_copy(
         update={
@@ -286,18 +329,17 @@ def _expand(settings: Settings) -> Settings:
             for s in kb.sources
         )
         kbs[name] = kb.model_copy(update={"sources": srcs})
-    return settings.model_copy(update={"project": proj, "network": net, "kbs": kbs})
+    out = settings.model_copy(update={"project": proj, "network": net, "kbs": kbs})
+    out._root, out._project_file = root, project_file  # pyright: ignore[reportPrivateUsage]
+    return out
 
 
 def load_settings(path: Path | None = None, **overrides: Any) -> Settings:
-    """Load layered config. `path` is the project mkb.toml (cwd / mkb.toml when omitted)."""
-    if path is not None and not path.exists():
-        if path != Path("mkb.toml"):
-            raise ConfigError(f"config file not found: {path}")
-        path = None
+    """Load layered config. `path` is the project mkb.toml; when omitted, see `find_project_config`."""
+    path = _project_file(path, "--config") if path is not None else find_project_config()
     Settings.toml_path = path
     try:
-        return _expand(Settings(**overrides))
+        return _expand(Settings(**overrides), path)
     except PolicyError:
         raise
     except ValidationError as e:
@@ -314,4 +356,6 @@ def load_settings(path: Path | None = None, **overrides: Any) -> Settings:
 
 
 def load_secrets() -> Secrets:
-    return Secrets()
+    """MKB_* env, then `.env` in the project directory (beside the loaded mkb.toml, else cwd)."""
+    root = Settings.toml_path.parent if Settings.toml_path is not None else Path.cwd()
+    return Secrets(_env_file=root / ".env")  # pyright: ignore[reportCallIssue]
