@@ -120,15 +120,11 @@ class KBCfg(Section):
         return tuple(sorted({t for s in self.sources if s.id in source_ids for t in s.tags}))
 
     def tags_for(self, source_ids: Collection[str], summary_tags: Sequence[Tag] = ()) -> tuple[Tag, ...]:
-        """Final tags. Without a vocabulary: the source tags. With one, per group: the summary's tags
-        in that group when it has any (they replace the source tags), else the source tags."""
-        source = self.source_tags(source_ids)
-        if not self.tags:
-            return source
-        final: set[Tag] = set()
-        for group in self.tags.values():
-            final |= {t for t in summary_tags if t in group} or {t for t in source if t in group}
-        return tuple(sorted(final))
+        """Final tags (`VideoRecord.tags`): the summary's tags when the KB has a vocabulary and the
+        summary returned any; otherwise the source tags. Source tags never mix into a tagged summary."""
+        if self.tags and summary_tags:
+            return tuple(sorted(set(summary_tags)))
+        return self.source_tags(source_ids)
 
 
 class Settings(BaseSettings):

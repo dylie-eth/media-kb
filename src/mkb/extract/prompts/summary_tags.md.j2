@@ -5,7 +5,7 @@ This knowledgebase has a tag vocabulary. Fill `tags` with values from it only:
 {{ group }}: {{ values | join(", ") }}
 {% endfor %}
 The collections this video was saved in tagged it: {{ source_tags | join(", ") or "nothing" }}.
-Per group, return the tags that fit the video. Add a tag the collections missed and correct a wrong one.
-Your tags in a group replace the collection tags in that group. Leave a group out to keep its collection tags.
+Return every tag that fits the video, from any group. Your tags become the video's tags:
+keep a collection tag only if it fits (repeat it), add the ones the collections missed, drop the wrong ones.
 Use only tags from the vocabulary. If a needed tag is missing, omit it; do not invent one.
 </tags>

@@ -1,4 +1,4 @@
-"""Tags: source tags union, vocabulary, per-group authority of summary tags, rendering, search, re-tag."""
+"""Tags: source tags union, vocabulary, summary tags replace the seeds, rendering, search, re-tag."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from mkb.cli import _filters  # pyright: ignore[reportPrivateUsage]
 from mkb.core.config import KBCfg, Settings, load_secrets, load_settings
-from mkb.core.fsutil import split_frontmatter
+from mkb.core.fsutil import jsonl_lines, split_frontmatter
 from mkb.core.models import CollectionSrc, LocalFilesSrc, ManifestRow, VideoRecord, VideoSummary
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.render import timeline_of
@@ -48,13 +48,13 @@ def test_source_tags_union_across_sources() -> None:
     ("sources", "summary", "expected"),
     [
         ({"sa"}, (), ("dessert", "recipe")),  # no summary tags: source tags are the fallback
-        ({"sa"}, ("breakfast",), ("breakfast", "recipe")),  # meal: summary replaces; kind: falls back
-        ({"sa"}, ("hack",), ("dessert", "hack")),  # kind: summary replaces; meal: falls back
-        ({"sa", "sb"}, ("recipe",), ("dessert", "recipe")),  # replaces `tip` within kind
+        ({"sa"}, ("breakfast",), ("breakfast",)),  # seeds in groups the summary left out do not leak
+        ({"sa"}, ("hack",), ("hack",)),
+        ({"sa", "sb"}, ("recipe",), ("recipe",)),  # multi-source union is a fallback too
         ({"sc"}, ("snack", "recipe"), ("recipe", "snack")),  # untagged source: summary adds
     ],
 )
-def test_summary_tags_are_authoritative_per_group(
+def test_summary_tags_replace_the_seeds(
     sources: set[str], summary: tuple[str, ...], expected: tuple[str, ...]
 ) -> None:
     assert _cfg().tags_for(sources, summary) == expected
@@ -120,7 +120,7 @@ def test_files_written_before_tags_still_parse(project: Path) -> None:
         "demo", load_settings(project / "mkb.toml"), load_secrets(), RunOptions(index=False), overrides=FAKES
     )
     kb = project / "kbs" / "demo"
-    row = json.loads((kb / "manifest.jsonl").read_text().splitlines()[0])
+    row = json.loads(next(jsonl_lines((kb / "manifest.jsonl").read_text()))[1])
     assert row.pop("tags") == []
     assert ManifestRow.model_validate(row).tags == ()
     side = json.loads(next(kb.rglob("*.json")).read_text())
@@ -154,34 +154,48 @@ def _run(s: Settings):
     return run_kb("demo", s, load_secrets(), RunOptions(index=False), overrides=FAKES)
 
 
-def test_tags_flow_to_sidecar_note_manifest_pages_and_sql(project: Path) -> None:
-    FAKE.summary_tags = ("breakfast",)  # the model corrects the `meal` group; `kind` stays from the source
+def test_summary_tags_are_the_record_tags_everywhere(project: Path) -> None:
+    """The food pattern: seeds `recipe` (kind) and `dessert` (meal); the summary returns only `breakfast`.
+    No seed leaks into the record, and every consumer shows the same tags."""
+    FAKE.summary_tags = ("breakfast",)
     _run(_settings({"clips": ("recipe", "dessert")}))
     kb = project / "kbs" / "demo"
     assert validate_bundle(kb) == []
     recs = {r.attribution.video_id: r for r in read_records(kb)}
     speech = recs["7300000000000000001"]
     assert speech.summary is not None and speech.summary.tags == ("breakfast",)
-    assert speech.tags == ("breakfast", "recipe")
-    summarized = [r for r in recs.values() if r.summary is not None]
-    assert all(r.tags == ("breakfast", "recipe") for r in summarized)
-    assert all(r.tags == ("dessert", "recipe") for r in recs.values() if r.summary is None)
+    summarized = [r for r in recs.values() if r.summary is not None and r.summary.tags]
+    unsummarized = [r for r in recs.values() if r not in summarized]
+    assert all(r.tags == ("breakfast",) for r in summarized)
+    assert all(r.tags == ("dessert", "recipe") for r in unsummarized)  # no summary tags: the seeds
     fm, body = split_frontmatter((kb / speech.note_relpath()).read_text())
-    assert fm["tags"] == ["breakfast", "recipe"] and fm["qmd"]["metadata"]["tags"] == [
-        "breakfast",
-        "recipe",
-    ]
-    assert "Tags: [breakfast](../../wiki/tags/breakfast.md), [recipe](../../wiki/tags/recipe.md)" in body
-    assert {r.key: r.tags for r in read_manifest(kb)}[speech.key] == ("breakfast", "recipe")
-    page = (kb / "wiki/tags/recipe.md").read_text()
-    assert "type: Index" in page and page.count("](../../notes/") == 3
+    assert fm["tags"] == ["breakfast"] and fm["qmd"]["metadata"]["tags"] == ["breakfast"]
+    assert "Tags: [breakfast](../../wiki/tags/breakfast.md)\n" in body
+    assert {r.key: r.tags for r in read_manifest(kb)} == {r.key: r.tags for r in recs.values()}
+    n = len(summarized)
+    assert (kb / "wiki/tags/recipe.md").read_text().count("](../../notes/") == 3 - n
+    assert (kb / "wiki/tags/breakfast.md").read_text().count("](../../notes/") == n
     index = (kb / "wiki/tags/index.md").read_text()
-    assert "## kind" in index and "## meal" in index and "[recipe](recipe.md) - 3 notes" in index
+    assert "## kind" in index and "## meal" in index and f"[breakfast](breakfast.md) - {n} notes" in index
     assert "No notes yet" in (kb / "wiki/tags/tip.md").read_text()  # vocabulary tags always have a page
     assert "tags/index.md" in (kb / "wiki/index.md").read_text()
     _, rows = query({"demo": kb}, "SELECT tag, count(*) FROM tags GROUP BY tag ORDER BY tag")
-    n = len(summarized)
-    assert rows == [("breakfast", n), *([("dessert", 3 - n)] if n < 3 else []), ("recipe", 3)]
+    rest = [("dessert", 3 - n), ("recipe", 3 - n)] if n < 3 else []
+    assert rows == sorted([("breakfast", n), *rest])
+
+
+def test_render_drops_seed_tags_that_leaked_into_old_notes(project: Path) -> None:
+    FAKE.summary_tags = ("breakfast",)
+    s = _settings({"clips": ("recipe", "dessert")})
+    _run(s)
+    kb = project / "kbs" / "demo"
+    rec = next(r for r in read_records(kb) if r.summary is not None and r.summary.tags)
+    side = kb / rec.sidecar_relpath()
+    side.write_text(rec.model_copy(update={"tags": ("breakfast", "recipe")}).model_dump_json(indent=1))
+    assert render_all("demo", s) > 0
+    fixed = next(r for r in read_records(kb) if r.key == rec.key)
+    assert fixed.tags == ("breakfast",)
+    assert split_frontmatter((kb / fixed.note_relpath()).read_text())[0]["tags"] == ["breakfast"]
 
 
 def test_rerun_is_byte_identical_and_config_change_retags_without_work(project: Path) -> None:
@@ -245,7 +259,7 @@ def test_fill_prompt_carries_the_vocabulary_and_put_enforces_it(project: Path) -
     done = put(
         "demo", s, load_secrets(), "summary", rec.attribution.video_id, json.dumps(raw | {"tags": ["snack"]})
     )
-    assert done.tags == ("recipe", "snack")
+    assert done.tags == ("snack",)  # the summary's tags replace the seeds
     # no vocabulary: no tags block in the prompt
     plain = pending("demo", _settings({}, {}), "summary")
     assert all("<tags>" not in i["user"] for i in plain["items"])
