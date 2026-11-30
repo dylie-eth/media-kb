@@ -8,7 +8,7 @@ The default `project.kbs_dir` is `kbs` in this repo, so a bundle is `kbs/<kb>/`.
 
 To keep KB data in a separate private repo, set `project.kbs_dir` in the user file, `./mkb.toml`, or `./mkb.local.toml`. Relative paths resolve against the directory of the file that set them. `~` is expanded. See the README Config section.
 
-Other paths stay with the working directory unless you override them:
+Other paths stay in the project directory (where `mkb.toml` is) unless you override them:
 
 - Run queue: `state/mkb.db` (`project.state_dir`). `state/mkb.run.lock` allows one run at a time; `state/mkb.lock` serializes each short write (see [architecture.md](architecture.md#locks))
 - Temporary work: `tmp/` (mkb run scratch is `tmp/mkb/`, wiped at the start and end of a run; other files in `tmp/` stay)
@@ -49,7 +49,7 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
       <YYYY-MM-DD>-<slug>.md   # type: Synthesis; written by you or the ask skill
 ```
 
-Note frontmatter `tags` holds the curated tags only (see Tags in the README). Raw hashtags stay in `x-mkb-media.hashtags`. Tag pages are fully generated, with no human regions.
+Note frontmatter `tags` holds the curated tags only (see Tags in the README). `VideoRecord.tags` is the one tag list. One function (`KBCfg.tags_for`) computes it: the summary's tags when the KB has a vocabulary and the summary returned any, otherwise the source seeds. Seeds never mix into a tagged summary. The manifest, the `tags` SQL table, search, and `wiki/tags/` pages use the same list. Raw hashtags stay in `x-mkb-media.hashtags`. Tag pages are fully generated, with no human regions.
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 

@@ -59,19 +59,19 @@ Run downloads from a home network only. Never from a VPS, a cloud box, or an off
 
 ## Config
 
-Settings load from these layers, lowest priority first. `--config` selects the project file (default `mkb.toml`). Collections are configured in these files, not with CLI flags.
+Settings load from these layers, lowest priority first. The project file is `--config`, else `$MKB_CONFIG`, else the nearest `mkb.toml` in the current directory or a parent, so `mkb` works from any subdirectory of the project. Collections are configured in these files, not with CLI flags.
 
 ```mermaid
 flowchart LR
-  defaults[defaults] --> user[user file] --> project["./mkb.toml"] --> local["./mkb.local.toml"] --> env["MKB_* env"]
+  defaults[defaults] --> user[user file] --> project["mkb.toml"] --> local["mkb.local.toml (beside it)"] --> env["MKB_* env"]
 ```
 
 | Layer | Location |
 |---|---|
 | Defaults | Built in (`src/mkb/core/config.py`) |
 | User file | `$XDG_CONFIG_HOME/mkb/mkb.toml` (or `~/.config/mkb/mkb.toml`) |
-| Project | `./mkb.toml` (data repo root) |
-| Machine | `./mkb.local.toml` (gitignored) |
+| Project | `mkb.toml` in the project directory: `--config`, `$MKB_CONFIG` (file or directory), or the nearest directory at or above cwd with `mkb.toml` or `mkb.local.toml` |
+| Machine | `mkb.local.toml` beside it (gitignored) |
 | Environment | `MKB_<SECTION>__<KEY>`, for example `MKB_LLM__SUMMARY=local` |
 
 A later layer overrides the same key. Nested tables deep-merge. Lists and scalars at the same key replace, so a higher `[kbs.alpha]` overlays that table's keys (the `sources` list is replaced) and keeps keys only set below.
@@ -80,7 +80,7 @@ Copy [mkb.example.toml](mkb.example.toml) to one of those locations, or run `mkb
 
 Throughput knobs: `[lanes]` sets workers per stage (`cpu`, `net`) and the queue before each stage (`buffer`). `[ratelimit]` sets download pacing and `max_downloads_per_run`. `project.lock_timeout_s` is how long a write waits for `state/mkb.lock`. See [docs/architecture.md](docs/architecture.md).
 
-Relative paths such as `project.kbs_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the current working directory. `~` is expanded.
+Relative paths such as `project.kbs_dir` resolve against the directory of the file that set them. Paths from defaults or env vars resolve against the project directory (where `mkb.toml` is; the current directory when there is none). `.env` and `.qmd/` live there too. `~` is expanded. An unknown KB error lists the config files that were loaded.
 
 ```toml
 [kbs.fitness]
@@ -119,9 +119,9 @@ How a tag is assigned:
 
 - **Seed:** an item gets the union of the `tags` of every source it was seen in.
 - **Summary:** the summary step returns `tags` from the vocabulary. The prompt shows the vocabulary and the seeds, so the model can add or correct a tag. Both in-process summaries and `mkb fill put` reject tags outside the vocabulary. Do not invent a tag that is not in the vocabulary; note the gap and grow the vocabulary first.
-- **Final:** per group, the summary's tags replace the seeds in that group. A group the summary leaves out keeps its seeds. Items without a summary keep their seeds. With no vocabulary, tags are the seeds.
+- **Final:** the summary's tags replace the seeds. A seed stays only if the summary repeats it. Items without summary tags (no summary yet, or a summary from before the vocabulary) keep their seeds. With no vocabulary, tags are the seeds.
 
-They appear in note frontmatter `tags`, `manifest.jsonl`, the `tags` SQL table, `mkb search --tag <tag>`, and pages `wiki/tags/<tag>.md`.
+`VideoRecord.tags` is the one tag list. One function (`KBCfg.tags_for`) computes it: the summary's tags when the KB has a vocabulary and the summary returned any, otherwise the source seeds. Seeds never mix into a tagged summary. Note frontmatter `tags`, `manifest.jsonl`, the `tags` SQL table and its counts, `mkb search --tag <tag>`, and pages `wiki/tags/<tag>.md` all read it. After changing the rule or the config, `mkb render <kb>` and `mkb wiki <kb>` re-resolve every note.
 
 To grow the vocabulary later:
 
@@ -162,6 +162,8 @@ lists = ["favorites"]   # or ["liked"], or both
 ## Knowledgebase layout
 
 Each KB is an OKF v0.3 bundle under `project.kbs_dir` (default `kbs/<kb>/`) with `notes/<handle>/<id>.md`, a sidecar `.json` beside each note, `wiki/`, `manifest.jsonl`, and gitignored `media/`. The full tree and the rules are in [docs/layout.md](docs/layout.md). `src/mkb/core/paths.py` enforces them.
+
+Bundles usually live in a separate, private data repo (`project.kbs_dir`). This repo does not list them; `mkb status` shows the KBs your config defines.
 
 ## Secrets and privacy
 

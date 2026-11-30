@@ -2,13 +2,13 @@
 
 Playbook for collecting TikTok items into a KB and filling visuals, creator links, summaries, and wiki overviews. Payload schemas and templates live in `skills/fill/SKILL.md`. Do not invent media, transcripts, links, or claims.
 
-Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
+Prefer the user config file or gitignored `mkb.local.toml` for machine overrides (see the README Config section). `mkb` finds the project `mkb.toml` from any subdirectory. A worker that runs elsewhere (another dir, a script) sets `MKB_CONFIG=/path/to/mkb.toml` or passes `--config`. If a command says `unknown KB` or `no wiki topic`, read the `config loaded:` list in the error first. Never commit `mkb.local.toml`, `kbs/**/media/`, `state/`, or cookies.
 
 ## Knowledgebases
 
 One KB per topic or collection. A distinct collection, such as a fitness one, gets its own KB.
 
-Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in the user file, `./mkb.toml`, or `./mkb.local.toml`. The run queue is `state/mkb.db` under `project.state_dir`, keyed by KB name. qmd has one named collection per KB under `.qmd/` in the working directory. Path details, including how to point `kbs_dir` at a separate data repo, are in `docs/layout.md`.
+Each KB is a bundle under `project.kbs_dir` (default `kbs/<name>/` in this repo), with notes, wiki, media, and `manifest.jsonl`. Sources live under `[kbs.<name>]` in the user file, `./mkb.toml`, or `./mkb.local.toml`. The run queue is `state/mkb.db` under `project.state_dir`, keyed by KB name. qmd has one named collection per KB under `.qmd/` in the project directory. Path details, including how to point `kbs_dir` at a separate data repo, are in `docs/layout.md`.
 
 Add a source to an existing KB when the items belong with that topic and should share wiki pages and search. Create a new KB when the topic is distinct.
 
@@ -147,7 +147,7 @@ The payload includes the caption, the profile URL, and the creator's enrichment 
 Tags, when the KB has a vocabulary:
 
 - The prompt lists the vocabulary and the source seeds; `schema` limits `tags` to it.
-- Return every tag that genuinely applies, and none outside the vocabulary. Keep the seeds that fit, add what they missed, drop what is wrong. Do not invent a tag.
+- Return every tag that genuinely applies, and none outside the vocabulary. Your tags become the note's tags: repeat a seed that fits (a seed you leave out is dropped), add what the seeds missed. Do not invent a tag.
 - Log a missing tag as `video_id` plus the suggested tag, then grow `[kbs.<kb>.tags]`, run `mkb wiki <kb>`, and re-fill only videos that should get the new tag.
 - After tags are first added to an already-collected KB, run `mkb wiki <kb>` and `mkb index <kb>`. No recollect.
 
