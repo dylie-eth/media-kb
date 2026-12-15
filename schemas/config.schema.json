@@ -64,17 +64,6 @@
       "title": "CollectionSrc",
       "type": "object"
     },
-    "EntityKind": {
-      "enum": [
-        "person",
-        "organization",
-        "product",
-        "place",
-        "work",
-        "concept"
-      ],
-      "type": "string"
-    },
     "ExportSrc": {
       "additionalProperties": false,
       "properties": {
@@ -158,18 +147,6 @@
           "default": "",
           "title": "Description",
           "type": "string"
-        },
-        "rankings": {
-          "$ref": "#/$defs/RankingCfg",
-          "default": {
-            "aliases": {},
-            "clones": {},
-            "half_life_days": 365.0,
-            "kinds": [
-              "product"
-            ],
-            "top": 50
-          }
         },
         "sources": {
           "items": {
@@ -570,52 +547,6 @@
         }
       },
       "title": "ProjectCfg",
-      "type": "object"
-    },
-    "RankingCfg": {
-      "additionalProperties": false,
-      "description": "Per-KB knobs for wiki/rankings.md (`[kbs.<name>.rankings]`).",
-      "properties": {
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "default": {},
-          "title": "Aliases",
-          "type": "object"
-        },
-        "clones": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "default": {},
-          "title": "Clones",
-          "type": "object"
-        },
-        "half_life_days": {
-          "default": 365.0,
-          "exclusiveMinimum": 0,
-          "title": "Half Life Days",
-          "type": "number"
-        },
-        "kinds": {
-          "default": [
-            "product"
-          ],
-          "items": {
-            "$ref": "#/$defs/EntityKind"
-          },
-          "title": "Kinds",
-          "type": "array"
-        },
-        "top": {
-          "default": 50,
-          "minimum": 1,
-          "title": "Top",
-          "type": "integer"
-        }
-      },
-      "title": "RankingCfg",
       "type": "object"
     },
     "RateLimitCfg": {

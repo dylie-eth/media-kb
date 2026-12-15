@@ -5,7 +5,7 @@ description: Compile or improve the wiki layer (topics, creators, syntheses) of 
 
 # Maintain the compiled wiki
 
-1. `mkb wiki <kb>` regenerates deterministic regions and re-synthesizes topic pages whose member videos changed. `--no-llm` refreshes for free, including `wiki/rankings.md`.
+1. `mkb wiki <kb>` regenerates deterministic regions and re-synthesizes topic pages whose member videos changed. `--no-llm` refreshes for free.
 2. Hand improvements go outside `<!-- mkb:… -->` regions (for example under "## My notes"); code never touches that text.
 3. Merge duplicate topics by deprecating the weaker page (`status: deprecated`, `superseded_by: <path>`), never by deleting it.
 4. Syntheses cite only member videos, with footnote labels equal to `sources[].id` (`v<video_id>`).

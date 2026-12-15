@@ -804,7 +804,6 @@ class Run:
             records=tuple(recs),
             statuses=statuses,
             tag_groups=cfg.tags,
-            rankings=cfg.rankings,
         )
 
     def finalize(self, *, wiki_llm: bool) -> KbSnapshot:

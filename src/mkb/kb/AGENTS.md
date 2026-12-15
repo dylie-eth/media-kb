@@ -10,6 +10,5 @@ Notes, wiki, manifest, indexes, and `validate`. `mkb.core.paths` is the source o
 - `KbWriter` writes are atomic and skip a file whose bytes would not change (`generated.at` is kept when it is the only difference).
 - Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's. Each creator page links to that creator's notes folder.
 - `<!-- mkb:enrichment -->` on a creator page is written only by `mkb fill put --stage enrichment` (`set_region`). `mkb wiki` keeps it.
-- `rankings.py` ranks summary entities for `wiki/rankings.md` and the tag pages. It is deterministic (no LLM, no clock: recency counts from the KB's newest video). Knobs live in `RankingCfg` (`[kbs.<kb>.rankings]`), never in code for one KB.
 - A synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.
 - Links are relative markdown, never `[[wikilinks]]`. `mkb validate` is the OKF, citation, and media-placement gate (media only under `media/`).
