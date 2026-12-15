@@ -1,4 +1,4 @@
-"""End-to-end on generated clips: real ffmpeg, Silero VAD, scene detection, rendering, wiki and validation;
+"""End-to-end on generated clips: real ffmpeg, Silero VAD, frame selection, rendering, wiki and validation;
 fake STT and LLM (MLX cannot run on Linux). Plus run-loop behavior: resume, gaps, budget, breaker, errors."""
 
 from __future__ import annotations
@@ -129,6 +129,42 @@ def test_prompt_change_reruns_only_the_summary(project: Path, monkeypatch: pytes
     assert all(
         r.provenance.fingerprints["summary"] == "99999999" for r in read_records(project / "kbs" / "demo")
     )
+
+
+def test_frames_bump_reruns_visual_and_summary_only_where_the_frame_set_changed(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mkb.extract import frames as frames_mod
+
+    _run()
+    kb = project / "kbs" / "demo"
+    before = {r.key: r for r in read_records(kb)}
+    original_fps, original_sample = Providers.fingerprints, frames_mod.sample_frames
+    changed = "tiktok:7300000000000000001"
+
+    def bumped(self: Providers) -> dict[str, str]:
+        return {**original_fps(self), "frames": "f2f2f2f2"}
+
+    def sample(media, ws, cfg):  # type: ignore[no-untyped-def]
+        s = original_sample(media, ws, cfg)
+        if media.video is not None and media.video.stem == changed.split(":")[1]:
+            return s.model_copy(update={"frames": s.frames[:-1]})
+        return s
+
+    monkeypatch.setattr(Providers, "fingerprints", bumped)
+    monkeypatch.setattr(frames_mod, "sample_frames", sample)
+    requeue("demo", _settings(), statuses=[Status.DONE])
+    FAKE.calls.clear()
+    _run(opts=RunOptions(collect=False, index=False, command="reprocess"))
+    after = {r.key: r for r in read_records(kb)}
+    assert all(r.provenance.fingerprints["frames"] == "f2f2f2f2" for r in after.values())
+    assert not [c for c in FAKE.calls if c.startswith(("fetch", "transcribe"))]
+    assert FAKE.calls.count("llm:summary") == 1
+    assert len(after[changed].frames) == len(before[changed].frames) - 1
+    for key in after.keys() - {changed}:
+        assert after[key].observations == before[key].observations
+        assert after[key].summary == before[key].summary
+    assert validate_bundle(kb) == []
 
 
 def test_budget_cap_stops_the_run_and_leaves_the_rest_pending(project: Path) -> None:

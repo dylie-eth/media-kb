@@ -153,7 +153,15 @@ def pending(kb: str, settings: Settings, stage: Stage) -> dict[str, Any]:
             ]
         items.append(item)
     state.close()
-    return {"stage": stage, "system": _system(stage), "schema": _schema(stage, cfg.tags), "items": items}
+    out: dict[str, Any] = {
+        "stage": stage,
+        "system": _system(stage),
+        "schema": _schema(stage, cfg.tags),
+        "items": items,
+    }
+    if stage == "visual":
+        out["frames_per_call"] = settings.frames.batch  # view and describe frames in groups this size
+    return out
 
 
 def _attach_visual(

@@ -34,6 +34,25 @@ flowchart LR
 
 A matching sidecar is adopted instead of re-extracted. If only the summary fingerprint changed, only the summary reruns. If the note is gone but the video is still under `media/`, processing reuses that file. The video stays on disk (gitignored). The item's `tmp/mkb/` workspace is removed as soon as the visual stage is done.
 
+## Frames
+
+`extract/frames.py` keeps one frame per distinct visual state. Nothing is capped or sampled at fixed intervals.
+
+| Step | What happens |
+| --- | --- |
+| Scan | One ffmpeg decode at `frames.scan_fps` (default 10). Each sample becomes a 144x256 gray picture, compared in 16 px tiles |
+| New state | Differs from every kept frame in 2+ tiles: beyond 6 px of movement, or at all on tiles pixel-still for 0.3 s (overlays) |
+| Hold | The picture must hold still for 0.3 s, so a hand mid-gesture is not a state. An overlay-only change is kept at once, even over motion. Content that never holds still is kept after 1 s, at its biggest overlay change or else its stillest sample |
+| Dedupe | A return to an earlier kept state (A, B, A) is not kept again |
+| Scenes | A sample where half the tiles moved starts a new scene |
+| Save | Kept samples come from the same decode (a 1 s ring buffer), saved as JPEG, long side 1024 |
+
+At the default 10 fps, an on-screen state of 0.4 s or more is always kept, at any phase, over a still or panning shot (`tests/test_frames.py`). Benchmarked: 4 and 6 fps miss some 0.5 s states, and 15 fps and native fps miss some 0.4 s states and cost 1.5 to 4 times the CPU.
+
+Vision gets every frame, in batches of `frames.batch` per call. The external visual payload carries the same number as `frames_per_call`. The timeline merges repeated descriptions and on-screen text, so more frames do not mean longer notes.
+
+The frames fingerprint is `frames.VERSION` plus `scan_fps`. The observe fingerprint does not include it: on reprocess, an item whose new frame set is identical (same times and image hashes) keeps its observations and summary. Only items whose frames changed get a visual gap and a new summary.
+
 ## Locks
 
 | Lock | Held by | When busy |
@@ -67,7 +86,7 @@ stateDiagram-v2
 Providers are chosen at the config and registry boundary (`stt.backend`, `llm.vision` / `summary` / `wiki`). A new adapter is one module, one row in `pipeline/registry.py`, and a passing contract test.
 
 - Defaults: MLX STT and vision on the Mac, faster-whisper (CPU int8) on Linux, OpenRouter with zero data retention (or local) for summaries and wiki.
-- `llm.vision = "external"` keeps scene frames (or slideshow images) for `mkb fill`.
+- `llm.vision = "external"` keeps the selected frames (or slideshow images) for `mkb fill`.
 - `llm.summarize` (default false) gates the in-process summary LLM. Otherwise the note keeps a summary gap, and `mkb fill put --stage summary` writes the same `VideoSummary` through the same renderer.
 - `privacy.local_only = true` forbids hosted calls. Hosted requests always set `provider.zdr = true`.
 - The OpenRouter model is `llm.openrouter_model` (default `anthropic/claude-haiku-5.5`). The key lives in `.env` as `MKB_OPENROUTER_API_KEY`.

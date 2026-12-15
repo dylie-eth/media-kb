@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
+from mkb.core.config import FramesCfg
 from mkb.core.errors import NetworkError
 from mkb.core.fsutil import Workspace, write_if_changed
-from mkb.core.models import MediaBundle, SceneCut
-from mkb.extract.frames import MAX_FRAMES, detect_scenes, plan_times, sample_frames
+from mkb.core.models import MediaBundle
+from mkb.extract.frames import sample_frames
 from mkb.extract.vad import SpeechGater
 from mkb.kb.validate import validate_bundle
 from mkb.runtime.proc import run
@@ -36,16 +37,6 @@ def test_proc_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
     assert not marker.exists(), "background child survived the timeout"
 
 
-@pytest.mark.parametrize(("duration", "scenes"), [(9.0, 1), (60.0, 1), (170.0, 40)])
-def test_frame_plan_stays_in_bounds(duration: float, scenes: int) -> None:
-    step = duration / scenes
-    cuts = [SceneCut(index=i, start_s=i * step, end_s=(i + 1) * step) for i in range(scenes)]
-    picks = plan_times(cuts, duration)
-    assert 1 <= len(picks) <= MAX_FRAMES
-    times = [t for t, _ in picks]
-    assert times == sorted(times) and all(0 <= t <= duration for t in times)
-
-
 def test_vad_gates_tone_and_silence_but_passes_speech(clips: Path, tmp_path: Path) -> None:
     from mkb.core.models import Discovered
     from mkb.extract.audio import extract_audio
@@ -65,15 +56,14 @@ def test_vad_gates_tone_and_silence_but_passes_speech(clips: Path, tmp_path: Pat
     assert not results["7300000000000000003"].has_speech  # no audio stream
 
 
-def test_scene_detection_and_sampling_on_a_real_clip(clips: Path, tmp_path: Path) -> None:
+def test_sampling_a_real_clip(clips: Path, tmp_path: Path) -> None:
     video = clips / "7300000000000000002.mp4"
-    scenes = detect_scenes(video, 6.0)
-    assert scenes and scenes[0].start_s == 0
     with Workspace.create(tmp_path, "r", "k") as ws:
-        sampled = sample_frames(MediaBundle(video=video, info=record().meta, tool="test"), ws)
-        assert 1 <= len(sampled.frames) <= MAX_FRAMES
+        sampled = sample_frames(MediaBundle(video=video, info=record().meta, tool="test"), ws, FramesCfg())
+        assert sampled.frames and sampled.scenes[0].start_s == 0
         assert all(f.path.exists() and f.path.is_relative_to(ws.path) for f in sampled.frames)
-        assert len({f.dhash for f in sampled.frames}) == len(sampled.frames), "near-duplicates dropped"
+        times = [f.t_s for f in sampled.frames]
+        assert times == sorted(set(times)) and len({f.sha1 for f in sampled.frames}) == len(times)
 
 
 PLANTED = {

@@ -29,6 +29,10 @@ max_attempts          = 5
 # net    = 4                       # visual and summary workers (model calls)
 # buffer = 1                       # items queued before each stage; bounds disk and work
 
+[frames]                           # one frame per distinct visual state; never capped (extract/frames.py)
+# scan_fps = 10                    # scan rate; 10 always catches on-screen states of 0.4 s or more
+# batch    = 16                    # frames per vision call; more frames mean more calls, never fewer frames
+
 [network]
 # cookies_file = "~/.config/mkb/cookies/tiktok.txt"   # needed for liked/saved sources
 # proxy        = "http://user:pass@residential-proxy:port"

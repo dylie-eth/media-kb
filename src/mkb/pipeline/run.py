@@ -149,15 +149,14 @@ class Providers:
             vad_mod.THRESHOLD,
             vad_mod.MIN_SPEECH_S,
         )
-        f = fingerprint("frames", frames_mod.VERSION)
+        f = fingerprint("frames", frames_mod.VERSION, s.frames.scan_fps)
         o = fingerprint(
             "observe",
             self.table[("llm", "default")],
             llm.vision,
             model[llm.vision],
             prompt_sha("observe_system.md.j2", "observe_user.md.j2"),
-            f,
-        )
+        )  # not the frames fingerprint: an unchanged frame set keeps its observations (_stage_visual)
         sm = fingerprint(
             "summary",
             self.table[("llm", "default")],
@@ -167,7 +166,6 @@ class Providers:
             t,
             o,
         )
-        del s
         return {"transcribe": t, "frames": f, "observe": o, "summary": sm}
 
 
@@ -659,7 +657,9 @@ class Run:
             log.warning("observe skipped: %s", e)
             return None, None
         try:
-            obs, usage = await self.lanes.run(llm.lane, observe_frames, llm, sampled.frames, media.info)
+            obs, usage = await self.lanes.run(
+                llm.lane, observe_frames, llm, sampled.frames, media.info, self.settings.frames.batch
+            )
         except ItemError as e:
             log.warning("observe failed (%s): %s", type(e).__name__, e)
             return None, None
@@ -716,7 +716,9 @@ class Run:
         media, ws = job.media, job.ws
         audio = await self.lanes.run(Lane.CPU, extract_audio, media, ws)
         gate = await self.lanes.run(Lane.CPU, self.vad().gate, audio)
-        frames_task = asyncio.create_task(self.lanes.run(Lane.CPU, frames_mod.sample_frames, media, ws))
+        frames_task = asyncio.create_task(
+            self.lanes.run(Lane.CPU, frames_mod.sample_frames, media, ws, self.settings.frames)
+        )
         try:
             job.transcript, job.stt_tool = await self._transcribe(media, audio, gate, job.reuse)
             job.sampled = await frames_task
@@ -730,6 +732,10 @@ class Run:
             return True
         assert job.media is not None and job.sampled is not None and job.transcript is not None
         item, media, sampled = job.item, job.media, job.sampled
+        if (kept := self._unchanged_frames(job)) is not None:
+            job.close()
+            job.outcome = Done(kept, adopted=False)
+            return False
         if self.settings.llm.vision == "external" and sampled.frames:
             c = media.info.creator
             handle, uid = (c.handle, c.platform_user_id) if c else (None, None)
@@ -753,7 +759,7 @@ class Run:
         tools: dict[str, ToolInfo] = {
             "downloader": ToolInfo(name=media.tool.split("/")[0], version=media.tool),
             "vad": ToolInfo(name="silero-onnx", version=self.vad().version()),
-            "frames": ToolInfo(name="scenedetect", version=frames_mod.VERSION),
+            "frames": ToolInfo(name="ffmpeg", version=frames_mod.VERSION),
         }
         if job.stt_tool:
             tools["transcribe"] = job.stt_tool
@@ -784,6 +790,26 @@ class Run:
             with self.write_lock():
                 self._write_record(self._with_summary(job.rec, None, None))
         return True
+
+    def _unchanged_frames(self, job: Job) -> VideoRecord | None:
+        """Re-extracted frames identical to the prior record's (same times and image hashes), with the
+        transcript reused: keep the prior record and stamp the new frames fingerprint, so a frames
+        version bump re-runs visual and summary only where the frame set actually changed."""
+        prior, sampled = job.prior, job.sampled
+        if prior is None or sampled is None or job.reuse is None or Gap.VISUAL in prior.gaps():
+            return None
+        if [(f.t_s, f.sha1) for f in prior.frames] != [(f.t_s, f.sha1) for f in sampled.frames]:
+            return None
+        tool = ToolInfo(name="ffmpeg", version=frames_mod.VERSION)
+        prov = prior.provenance.model_copy(
+            update={
+                "fingerprints": {**prior.provenance.fingerprints, "frames": self.fps["frames"]},
+                "tools": {**prior.provenance.tools, "frames": tool},
+                "run_id": self.run_id,
+            }
+        )
+        attribution = self._attribution(job.item, prior.attribution, prior.meta)
+        return prior.model_copy(update={"provenance": prov, "attribution": attribution}).roundtrip()
 
     async def _stage_summary(self, job: Job) -> bool:
         assert job.rec is not None

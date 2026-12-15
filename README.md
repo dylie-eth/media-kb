@@ -19,7 +19,7 @@ flowchart LR
   media --> vad[speech gate]
   vad -->|speech| stt[transcript]
   vad -->|silence| skip[skip STT]
-  media --> frames[scenes and frames]
+  media --> frames[frame scan]
   frames --> vis[vision]
   stt --> tl[timeline]
   skip --> tl
@@ -151,7 +151,7 @@ lists = ["favorites"]   # or ["liked"], or both
 | `mkb collect` / `process` | discovery only, or processing only |
 | `mkb status [kb]` | counts, last run, recent errors |
 | `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |
-| `mkb reprocess <kb> [--force]` | requeue done items; `--force` re-extracts from kept media |
+| `mkb reprocess <kb> [--force]` | requeue done items; stale stages re-run from kept media (after a frames change, visual and summary re-run only where the frames changed); `--force` re-extracts everything |
 | `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars; both re-resolve tags |
 | `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
 | `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `tags`, `sources`) and summary `entities` and `claims` |
@@ -183,7 +183,7 @@ uv run pytest -m mac            # on the Mac: real MLX models
 ```
 
 `mkb doctor` import-checks the STT backend. If `stt` is no, reinstall the tool with the matching extra. Do not run `mkb` with `uv run`; a plain `uv run` drops extras.
-Tests are offline. They use real ffmpeg, Silero VAD, scene detection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.
+Tests are offline. They use real ffmpeg, Silero VAD, frame selection, rendering, wiki, validation, and qmd, with fake STT and LLM providers. `MKB_FAKE_PROVIDERS=1 mkb run <kb>` runs the pipeline with those fakes.
 
 ## Docs
 

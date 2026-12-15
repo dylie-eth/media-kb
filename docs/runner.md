@@ -2,7 +2,7 @@
 
 This box is Linux, shared, and typically CPU-only. Mac remains the default for MLX STT and local vision.
 
-Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Vision is `external`: the pipeline keeps scene frames (or every slideshow image) and the runner's subagents caption them. Summaries are filled the same way after visuals.
+Here, STT is faster-whisper (CTranslate2, CPU int8) via the `linux` extra. Vision is `external`: the pipeline keeps the selected frames (or every slideshow image) and the runner's subagents caption them. Summaries are filled the same way after visuals.
 
 ## Setup
 
@@ -60,6 +60,19 @@ mkb wiki my-kb
 mkb fill pending --kb my-kb --stage wiki --json
 mkb index my-kb
 ```
+
+## Reprocess after a frames change
+
+A new `frames.VERSION` or `frames.scan_fps` makes every video's frames stale. Reprocess re-extracts frames from kept media (no download, transcripts reused). Items whose frame set changed get a visual gap; the rest keep their observations and summary.
+
+```bash
+mkb stale <kb>                      # frames stale on every item
+mkb reprocess <kb> --no-index       # frames only; visual gap where the frame set changed
+mkb fill pending --kb <kb> --stage visual --json    # then summary, as in the fill loop
+mkb wiki <kb> && mkb index <kb>
+```
+
+Until those fills land, changed notes have no visuals or summary. Push the data repo after the fills. A video missing from `media/` is downloaded again, paced, with collector cookies.
 
 ## TikTok from this IP
 

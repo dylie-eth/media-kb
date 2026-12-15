@@ -45,5 +45,5 @@ def setup_logging(verbose: bool = False, secrets: Iterable[str] = ()) -> None:
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO, handlers=[handler], format="%(message)s", force=True
     )
-    for noisy in ("httpx", "openai", "urllib3", "PIL", "scenedetect", "pyscenedetect", "filelock"):
+    for noisy in ("httpx", "openai", "urllib3", "PIL", "filelock"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

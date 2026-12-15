@@ -76,6 +76,13 @@ class LanesCfg(Section):
     buffer: int = Field(default=1, ge=0)  # items queued before each stage; bounds disk and work
 
 
+class FramesCfg(Section):
+    """Frame selection (extract/frames.py). Every distinct visual state becomes a frame; none are capped."""
+
+    scan_fps: float = Field(default=10.0, gt=0, le=60)  # 10 always catches an on-screen state of 0.4 s
+    batch: int = Field(default=16, ge=1)  # frames per vision call; more calls, never fewer frames
+
+
 class LlmCfg(Section):
     vision: VisionTarget = "local"  # frames never leave the Mac by default; "external" = runner fill
     summary: LlmTarget = "openrouter"  # Haiku 5.5 via OpenRouter ZDR; "local" is the offline switch
@@ -143,6 +150,7 @@ class Settings(BaseSettings):
     network: NetworkCfg = NetworkCfg()
     ratelimit: RateLimitCfg = Field(default_factory=RateLimitCfg)
     lanes: LanesCfg = LanesCfg()
+    frames: FramesCfg = FramesCfg()
     llm: LlmCfg = Field(default_factory=LlmCfg)
     stt: SttCfg = Field(default_factory=SttCfg)
     kbs: dict[KbName, KBCfg] = {}

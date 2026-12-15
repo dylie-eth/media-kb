@@ -140,6 +140,27 @@
       "title": "ExportSrc",
       "type": "object"
     },
+    "FramesCfg": {
+      "additionalProperties": false,
+      "description": "Frame selection (extract/frames.py). Every distinct visual state becomes a frame; none are capped.",
+      "properties": {
+        "batch": {
+          "default": 16,
+          "minimum": 1,
+          "title": "Batch",
+          "type": "integer"
+        },
+        "scan_fps": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Scan Fps",
+          "type": "number"
+        }
+      },
+      "title": "FramesCfg",
+      "type": "object"
+    },
     "KBCfg": {
       "additionalProperties": false,
       "properties": {
@@ -731,6 +752,13 @@
   },
   "additionalProperties": false,
   "properties": {
+    "frames": {
+      "$ref": "#/$defs/FramesCfg",
+      "default": {
+        "batch": 16,
+        "scan_fps": 10.0
+      }
+    },
     "kbs": {
       "default": {},
       "patternProperties": {
