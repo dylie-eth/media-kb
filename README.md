@@ -154,8 +154,8 @@ lists = ["favorites"]   # or ["liked"], or both
 | `mkb reprocess <kb> [--force]` | requeue done items; `--force` re-extracts from kept media |
 | `mkb wiki` / `render` | recompile the wiki, or rewrite notes from sidecars; both re-resolve tags |
 | `mkb index` / `search` / `ask` / `get` | qmd index and retrieval |
-| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `tags`, `sources`) |
-| `mkb fill pending` / `fill put` | external fill: visuals, summaries, wiki, creator enrichment; safe during a run |
+| `mkb sql "SELECT …"` | read-only SQL over `manifest.jsonl` (tables `videos`, `hashtags`, `topics`, `tags`, `sources`) and summary `entities` and `claims` |
+| `mkb fill pending` / `fill put` | external fill: visuals, summaries, wiki, creator enrichment, syntheses (saved answers and analyses); safe during a run |
 | `mkb validate` / `stale` / `refresh-stats` / `state rebuild` | checks and maintenance |
 | `mkb doctor` / `config show` / `schema export` / `mcp` | tooling |
 

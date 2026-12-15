@@ -383,11 +383,13 @@ def ask(
 
 @app.command()
 def sql(
-    query: Annotated[str, typer.Argument(help="SQL over tables videos, hashtags, topics, tags, sources.")],
+    query: Annotated[
+        str, typer.Argument(help="SQL over tables videos, hashtags, topics, tags, sources, entities, claims.")
+    ],
     kb: Annotated[list[str] | None, typer.Option(help="KBs to load (default: all).")] = None,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Read-only SQL over manifest.jsonl (in-memory SQLite)."""
+    """Read-only SQL over manifest.jsonl and summary entities and claims (in-memory SQLite)."""
     settings, _ = _load()
     names = kb or sorted(settings.kbs)
     cols, rows = sql_query({n: settings.kb_dir(n) for n in names}, query)

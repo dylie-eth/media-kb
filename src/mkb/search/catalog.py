@@ -1,4 +1,5 @@
-"""`mkb sql`: a read-only, in-memory SQLite catalog derived from manifest.jsonl (no DuckDB, ADR-006)."""
+"""`mkb sql`: a read-only, in-memory SQLite catalog derived from manifest.jsonl, plus the summary's entities
+and claims from the sidecars (no DuckDB, ADR-006)."""
 
 from __future__ import annotations
 
@@ -6,7 +7,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from mkb.kb.manifest import read_manifest
+from mkb.kb.manifest import read_manifest, read_records
 
 TABLES = {
     "videos": (
@@ -18,6 +19,8 @@ TABLES = {
     "topics": "key, topic",
     "tags": "key, tag",
     "sources": "key, source_id",
+    "entities": "key, name, entity_kind, sentiment, inspired_by",
+    "claims": "key, text, claim_kind, hedged, at_s",
 }
 
 
@@ -60,6 +63,18 @@ def build_catalog(kb_dirs: dict[str, Path]) -> sqlite3.Connection:
             db.executemany("INSERT INTO topics VALUES (?,?,?)", [(kb, r.key, t) for t in r.topics])
             db.executemany("INSERT INTO tags VALUES (?,?,?)", [(kb, r.key, t) for t in r.tags])
             db.executemany("INSERT INTO sources VALUES (?,?,?)", [(kb, r.key, s) for s in r.sources])
+        for rec in read_records(d):
+            s = rec.summary
+            if s is None:
+                continue
+            db.executemany(
+                "INSERT INTO entities VALUES (?,?,?,?,?,?)",
+                [(kb, rec.key, e.name, e.kind, e.sentiment, e.inspired_by) for e in s.entities],
+            )
+            db.executemany(
+                "INSERT INTO claims VALUES (?,?,?,?,?,?)",
+                [(kb, rec.key, c.text, c.kind, int(c.hedged), c.at) for c in s.claims],
+            )
     db.commit()
     db.execute("PRAGMA query_only = ON")
     return db
