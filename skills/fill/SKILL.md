@@ -17,7 +17,7 @@ mkb fill pending --kb <kb> --stage visual --json
 
 The payload is the single source of truth: `system` and each item's `user` come from `observe_system.md.j2` / `observe_user.md.j2` (the same templates as the in-process VLM). `schema` is `FrameObservations`. Each item lists `frames` with `t`, `scene`, and a `path` on disk.
 
-View the frames in groups of the payload's `frames_per_call`, in order. There is one frame per distinct visual state, so a long video can have hundreds. Describe every one, and keep near-identical frames short (the timeline merges repeats).
+View the frames in groups of the payload's `frames_per_call`, in order. There is one frame per piece of new content, so a long video can have hundreds. Describe every one, and keep near-identical frames short (the timeline merges repeats).
 
 For each frame, view the image at `path` with your image-reading tool. Return only a JSON object `{ "frames": [ ... ] }` with one entry per input frame, in order: `t` and `scene` copied from the list, `description` (one factual sentence), `on_screen_text` (verbatim overlay blocks, or empty). No markdown fences.
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -34,9 +33,16 @@ def _background() -> NDArray[np.uint8]:
     return img.clip(0, 255).astype(np.uint8)
 
 
+def _shift(img: NDArray[np.uint8], dx: int) -> NDArray[np.uint8]:
+    """The shot moved dx px sideways; what comes into view repeats the edge (no wrap-around)."""
+    return np.pad(img, ((0, 0), (abs(dx), abs(dx))), mode="edge")[
+        :, abs(dx) - dx : abs(dx) - dx + img.shape[1]
+    ]
+
+
 def _noisy(img: NDArray[np.uint8], shift: int = 0) -> NDArray[np.uint8]:
     """Camera jitter (a pixel or two) and compression-like noise: the same visual state."""
-    out = np.roll(img, shift, axis=1).astype(np.int16) + RNG.integers(-4, 5, img.shape)
+    out = _shift(img, shift).astype(np.int16) + RNG.integers(-4, 5, img.shape)
     return out.clip(0, 255).astype(np.uint8)
 
 
@@ -51,24 +57,40 @@ def _overlay(img: NDArray[np.uint8], label: int) -> NDArray[np.uint8]:
     return out
 
 
-def _clip(states: list[tuple[NDArray[np.uint8], float]]) -> Iterator[NDArray[np.uint8]]:
-    for img, seconds in states:
+type State = tuple[NDArray[np.uint8], float, int | None]  # shot, seconds, caption label
+
+
+def _clip(states: list[State]) -> Iterator[NDArray[np.uint8]]:
+    """Each shot jitters and is noisy; a caption is drawn over it, so the caption itself holds still."""
+    for img, seconds, caption in states:
         for i in range(round(seconds * FPS)):
-            yield _noisy(img, shift=i % 2)
+            shot = _noisy(img, shift=i % 2)
+            yield shot if caption is None else _overlay(shot, caption)
 
 
-def _kept_times(states: list[tuple[NDArray[np.uint8], float]]) -> list[float]:
+def _kept_times(states: list[State]) -> list[float]:
     return [i / FPS for i in scan(_clip(states), FPS).kept]
 
 
+def _sway(seconds: float, thing_from: float | None = None) -> list[NDArray[np.uint8]]:
+    """A handheld shot that never holds still (6 px of sway); maybe a new bright thing comes into view."""
+    frames = []
+    for i in range(round(seconds * FPS)):
+        img = _background()
+        if thing_from is not None and i / FPS >= thing_from:
+            img[100:130, 60:90] = 245  # a colour the shot did not have
+        frames.append(_noisy(_shift(img, round(6 * np.sin(i / 3))), shift=0))
+    return frames
+
+
 def test_jitter_and_noise_are_one_state() -> None:
-    assert len(_kept_times([(_background(), 20.0)])) == 1
+    assert len(_kept_times([(_background(), 20.0, None)])) == 1
 
 
 @pytest.mark.parametrize("seconds", [0.5, 0.4])
 def test_a_short_overlay_is_kept_at_the_default_rate(seconds: float) -> None:
     bg = _background()
-    kept = _kept_times([(bg, 3.0), (_overlay(bg, 1), seconds), (bg, 3.0)])
+    kept = _kept_times([(bg, 3.0, None), (bg, seconds, 1), (bg, 3.0, None)])
     assert len(kept) == 2, kept  # the shot, then the overlay; the return to the shot is a duplicate
     assert 3.0 <= kept[1] < 3.0 + seconds
 
@@ -96,33 +118,34 @@ def test_a_short_overlay_is_kept_at_any_phase_even_over_motion(
 
 def test_a_new_overlay_without_a_scene_cut_is_a_new_state() -> None:
     bg = _background()
-    s = scan(_clip([(_overlay(bg, 1), 2.0), (_overlay(bg, 2), 2.0), (_overlay(bg, 3), 2.0)]), FPS)
+    s = scan(_clip([(bg, 2.0, 1), (bg, 2.0, 2), (bg, 2.0, 3)]), FPS)
     assert len(s.kept) == 3
     assert s.cuts == [0], "caption changes are not scene cuts"
 
 
 def test_a_return_to_an_earlier_state_is_not_kept_again() -> None:
     bg, other = _background(), 255 - _background()
-    kept = _kept_times([(bg, 2.0), (other, 2.0), (bg, 2.0), (other, 2.0)])
+    kept = _kept_times([(bg, 2.0, None), (other, 2.0, None), (bg, 2.0, None), (other, 2.0, None)])
     assert len(kept) == 2
 
 
 def test_frame_count_scales_with_distinct_states_not_a_cap() -> None:
     bg = _background()
-    states = [(_overlay(bg, n), 1.0) for n in range(1, 61)]
-    assert len(_kept_times(states)) == 60
+    assert len(_kept_times([(bg, 1.0, n) for n in range(1, 61)])) == 60
 
 
-def test_content_that_never_holds_still_is_kept_after_settle() -> None:
-    frames = [_noisy(np.roll(_background(), 4 * i, axis=1)) for i in range(int(3.5 * FPS))]  # a constant pan
-    kept = [0, *scan(frames, FPS).kept[1:], len(frames)]
-    assert len(kept) >= 4
-    # a pick is the stillest sample of its SETTLE_S window, so picks are at most two windows apart
-    assert all((b - a) / FPS <= 2 * SETTLE_S + 1 / FPS for a, b in pairwise(kept)), kept
+def test_motion_over_the_same_content_is_one_state() -> None:
+    """Sway, pans and gestures move pixels without showing anything new."""
+    assert scan(_sway(10.0), FPS).kept == [0]
+
+
+def test_new_content_is_kept_even_if_the_shot_never_holds_still() -> None:
+    kept = [i / FPS for i in scan(_sway(6.0, thing_from=3.0), FPS).kept]
+    assert len(kept) == 2 and 3.0 <= kept[1] <= 3.0 + SETTLE_S, kept
 
 
 def test_scene_cuts_split_scenes() -> None:
-    s = scan(_clip([(_background(), 2.0), (255 - _background(), 2.0)]), FPS)
+    s = scan(_clip([(_background(), 2.0, None), (255 - _background(), 2.0, None)]), FPS)
     assert s.cuts == [0, round(2.0 * FPS)]
 
 

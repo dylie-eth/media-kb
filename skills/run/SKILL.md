@@ -104,7 +104,7 @@ mkb fill put --kb <kb> --stage visual <video-id> <file.json>
 
 Details: `skills/fill/SKILL.md`. Photo posts use each image as a frame (`t` is the slide index). After put, `frames/` is deleted; keep the video and photo-post images.
 
-A long or fast-cut video can have hundreds of frames: one per distinct visual state, never capped. View them in groups of the payload's `frames_per_call` and describe every one. After a frames change (new `frames.VERSION` or `frames.scan_fps`), follow "Reprocess after a frames change" in `docs/runner.md`.
+A long or fast-cut video can have hundreds of frames: one per piece of new content (a new overlay, text or object), never capped. View them in groups of the payload's `frames_per_call` and describe every one. After a frames change (new `frames.VERSION` or `frames.scan_fps`), follow "Reprocess after a frames change" in `docs/runner.md`.
 
 ## Creator enrichment
 

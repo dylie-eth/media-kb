@@ -36,18 +36,19 @@ A matching sidecar is adopted instead of re-extracted. If only the summary finge
 
 ## Frames
 
-`extract/frames.py` keeps one frame per distinct visual state. Nothing is capped or sampled at fixed intervals.
+`extract/frames.py` keeps one frame per piece of new content: a frame means new content, not new pixels. Nothing is capped or sampled at fixed intervals.
 
 | Step | What happens |
 | --- | --- |
 | Scan | One ffmpeg decode at `frames.scan_fps` (default 10). Each sample becomes a 144x256 gray picture, compared in 16 px tiles |
-| New state | Differs from every kept frame in 2+ tiles: beyond 6 px of movement, or at all on tiles pixel-still for 0.3 s (overlays) |
-| Hold | The picture must hold still for 0.3 s, so a hand mid-gesture is not a state. An overlay-only change is kept at once, even over motion. Content that never holds still is kept after 1 s, at its biggest overlay change or else its stillest sample |
-| Dedupe | A return to an earlier kept state (A, B, A) is not kept again |
+| New state | Differs from every earlier state in 2+ tiles: beyond 6 px of movement, or at all on tiles pixel-still for 0.3 s (overlays) |
+| Hold | The picture must hold still for 0.3 s, so a hand mid-gesture is not a state. An overlay-only change counts at once, even over motion, unless a shift of the whole picture (a sway that paused) explains it. Content that never holds still is kept after 1 s, at its biggest overlay change or else its stillest sample |
+| Content | A state is kept as a frame only if it shows something no kept frame shows: an overlay; new text (strokes changed on 4+ tiles that stay put, beyond any camera shift of up to 6 px); or new colours (4% of a picture region in colours that region never had, like a new bottle). A person gesturing or a handheld camera swaying makes states, not frames |
+| Dedupe | A return to an earlier kept frame (A, B, A) is not kept again |
 | Scenes | A sample where half the tiles moved starts a new scene |
 | Save | Kept samples come from the same decode (a 1 s ring buffer), saved as JPEG, long side 1024 |
 
-At the default 10 fps, an on-screen state of 0.4 s or more is always kept, at any phase, over a still or panning shot (`tests/test_frames.py`). Benchmarked: 4 and 6 fps miss some 0.5 s states, and 15 fps and native fps miss some 0.4 s states and cost 1.5 to 4 times the CPU.
+At the default 10 fps, an on-screen state of 0.4 s or more is always kept, at any phase, over a still or panning shot, and motion over the same content (sway, gestures) stays one frame (`tests/test_frames.py`). Benchmarked: 4 and 6 fps miss some 0.5 s states, and 15 fps and native fps miss some 0.4 s states and cost 1.5 to 4 times the CPU.
 
 Vision gets every frame, in batches of `frames.batch` per call. The external visual payload carries the same number as `frames_per_call`. The timeline merges repeated descriptions and on-screen text, so more frames do not mean longer notes.
 
