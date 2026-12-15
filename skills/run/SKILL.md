@@ -153,6 +153,14 @@ Tags, when the KB has a vocabulary:
 
 Fold relevant creator resources from `creator_enrichment` into the summary (for example, "Creator's Beacons links a Google Sheet of finds: <url>") and into the optional `resources` field (`url`, `note`). Music-only items have no transcript. Summarize from visuals and on-screen text. Do not add links you did not find.
 
+## Rankings
+
+`mkb wiki <kb>` (any mode, `--no-llm` too) refreshes `wiki/rankings.md` and the "Most mentioned" lists on tag pages. No fill stage. To improve it:
+
+- Set `[kbs.<kb>.rankings] kinds` to the entity kinds worth ranking (default `["product"]`).
+- If two names for one thing stay split, add `aliases`. If a clone ranks on its own, add `clones` or re-fill the summaries that mention it (new summaries set `inspired_by`).
+- Run `mkb wiki <kb>` again. Details are in the README (Rankings).
+
 ## Wiki fill
 
 ```bash

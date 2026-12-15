@@ -35,6 +35,7 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
       <video_id>.<ext>     # the video (photo posts: <video_id>/…)
   wiki/
     index.md
+    rankings.md            # type: Index; most-mentioned entities across creators (kb/rankings.py)
     topics/
       index.md
       <slug>.md            # type: Topic; compiled when 2 or more videos share the topic
@@ -50,6 +51,8 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
 ```
 
 Note frontmatter `tags` holds the curated tags only (see Tags in the README). `VideoRecord.tags` is the one tag list. One function (`KBCfg.tags_for`) computes it: the summary's tags when the KB has a vocabulary and the summary returned any, otherwise the source seeds. Seeds never mix into a tagged summary. The manifest, the `tags` SQL table, search, and `wiki/tags/` pages use the same list. Raw hashtags stay in `x-mkb-media.hashtags`. Tag pages are fully generated, with no human regions.
+
+`wiki/rankings.md` ranks the entities in the summaries, with no LLM. Every `mkb wiki <kb>` refreshes it, `--no-llm` included. Name variants merge, and clones and dupes rank inside their original's row. Each tag page with rankable entities lists its top 10 under "Most mentioned". The rule, the score, and the `[kbs.<kb>.rankings]` knobs are in the README (Rankings).
 
 The notes folder name is a slug-safe handle (lowercase, leading `@` stripped, anything outside `[a-z0-9._-]` dropped). If there is no handle, the folder is the TikTok author id. If there is neither, it is `_unknown`.
 

@@ -818,6 +818,16 @@ class WriteReport(Frozen):
     unchanged: int = 0
 
 
+class RankingCfg(Frozen):
+    """Per-KB knobs for wiki/rankings.md (`[kbs.<name>.rankings]`)."""
+
+    kinds: tuple[EntityKind, ...] = ("product",)  # entity kinds that get ranked
+    half_life_days: float = Field(default=365.0, gt=0)  # a creator's weight halves per this many days
+    top: int = Field(default=50, ge=1)  # rows on wiki/rankings.md
+    aliases: Mapping[str, str] = {}  # name variant -> name, when normalization misses it
+    clones: Mapping[str, str] = {}  # clone -> original, when summaries lack inspired_by
+
+
 class KbSnapshot(Frozen):
     name: KbName
     title: str
@@ -826,6 +836,7 @@ class KbSnapshot(Frozen):
     records: tuple[VideoRecord, ...]
     statuses: Mapping[str, Status] = {}
     tag_groups: Mapping[str, tuple[Tag, ...]] = {}
+    rankings: RankingCfg = RankingCfg()
 
 
 class RunReport(Frozen):

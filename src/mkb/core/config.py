@@ -27,7 +27,7 @@ from pydantic_settings import (
 )
 
 from mkb.core.errors import ConfigError, PolicyError
-from mkb.core.models import ExportSrc, LocalFilesSrc, OwnListSrc, SourceSpec
+from mkb.core.models import ExportSrc, LocalFilesSrc, OwnListSrc, RankingCfg, SourceSpec
 from mkb.core.types import KbName, LlmRole, LlmTarget, SttBackend, Tag, VisionTarget, WikiTarget
 
 
@@ -106,6 +106,7 @@ class KBCfg(Section):
     description: str = ""
     sources: tuple[SourceSpec, ...] = Field(min_length=1)
     tags: Mapping[Tag, tuple[Tag, ...]] = {}  # optional vocabulary: group -> allowed tags
+    rankings: RankingCfg = RankingCfg()
 
     @model_validator(mode="after")
     def _vocabulary(self) -> Self:

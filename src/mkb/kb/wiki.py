@@ -19,6 +19,7 @@ from mkb.core.paths import NOTES, note_folder
 from mkb.core.protocols import Llm
 from mkb.core.types import DataPolicy, Lane
 from mkb.extract.prompts import WIKI_VERSION, env, prompt_sha
+from mkb.kb.rankings import Mentions, mentions, rank, rankings_md, tag_rankings_md
 from mkb.kb.render import GENERATED_AT, source_id, title_of, topic_slug
 from mkb.kb.timeline import mmss
 from mkb.kb.write import merge_regions
@@ -183,8 +184,29 @@ class MkbCompiler:
         for slug, members in sorted(topics.items()):
             changes.append(self._topic(kb_dir, slug, names[slug].most_common(1)[0][0], members, llm))
         changes += self._indexes(kb, kb_dir, by_creator, topics, names)
-        changes += self._tag_pages(kb)
+        mentioned = mentions(kb.records, kb.rankings)
+        changes.append(self._rankings(kb, kb_dir, mentioned))
+        changes += self._tag_pages(kb, mentioned)
         return tuple(changes)
+
+    def _rankings(self, kb: KbSnapshot, kb_dir: Path, m: Mentions) -> FileChange:
+        """wiki/rankings.md (kb/rankings.py), merged with the page on disk."""
+        ranked = rank(m)
+        cfg = kb.rankings
+        fm = {
+            "type": "Index",
+            "title": "Rankings",
+            "description": f"Most-mentioned {', '.join(cfg.kinds)} entities, by creators and recency.",
+            "generated": {"by": f"mkb/{__version__}", "at": GENERATED_AT},
+            "x-mkb-wiki": {
+                "ranked": len(ranked),
+                "kinds": list(cfg.kinds),
+                "half_life_days": cfg.half_life_days,
+                "as_of": m.newest.isoformat() if ranked else None,
+            },
+        }
+        head = f"---\n{dump_yaml(fm)}---\n\n# Rankings\n\n"
+        return self._merge(kb_dir, "wiki/rankings.md", head + _auto(rankings_md(m, ranked, cfg)))
 
     def creator_page(self, kb_dir: Path, folder: str, members: Sequence[VideoRecord]) -> FileChange:
         """wiki/creators/<folder>.md, merged with the page on disk (regions outside mkb:auto are kept)."""
@@ -209,9 +231,9 @@ class MkbCompiler:
         body = _auto("\n".join(lines) + f"\n\n## Videos ({len(members)})\n\n{_table(members, '..')}")
         return self._merge(kb_dir, f"wiki/creators/{folder}.md", head + body)
 
-    def _tag_pages(self, kb: KbSnapshot) -> list[FileChange]:
+    def _tag_pages(self, kb: KbSnapshot, m: Mentions) -> list[FileChange]:
         """wiki/tags/<tag>.md for every tag in use or in the vocabulary, plus wiki/tags/index.md. Fully
-        generated: no human regions."""
+        generated: no human regions. A tag with rankable entities gets its own "Most mentioned" list."""
         by_tag: dict[str, list[VideoRecord]] = {t: [] for ts in kb.tag_groups.values() for t in ts}
         for r in kb.records:
             for t in r.tags:
@@ -233,6 +255,8 @@ class MkbCompiler:
                 "x-mkb-wiki": extra,
             }
             body = _table(members, "..") if members else "*No notes yet.*"
+            if ranked := rank(m, within={r.key for r in members}):
+                body = f"{tag_rankings_md(ranked)}\n\n## Videos ({len(members)})\n\n{body}"
             text = f"---\n{dump_yaml(fm)}---\n\n# {tag}\n\n{body}\n"
             changes.append(FileChange(path=f"wiki/tags/{tag}.md", content=text.encode(), kind="wiki"))
         sections = kb.tag_groups or {"": tuple(sorted(by_tag))}
@@ -377,6 +401,7 @@ class MkbCompiler:
             + "\n\n## Creators\n\nSee [all creators](creators/index.md).\n\n"
             + (chr(10).join(creator_line(s, m, "creators/") for s, m in creator_rows) or none_creators)
             + "\n\n## Syntheses\n\nSaved answers live in [syntheses/](syntheses/index.md).\n"
+            + "\n## Rankings\n\nSee [rankings](rankings.md): the most-mentioned entities across creators.\n"
             + ("\n## Tags\n\nSee [all tags](tags/index.md).\n" if has_tags else "")
         )
         return [

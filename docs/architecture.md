@@ -74,4 +74,4 @@ Providers are chosen at the config and registry boundary (`stt.backend`, `llm.vi
 
 ## Idempotency
 
-A rerun with nothing new must produce zero diff under the KB bundle. `KbWriter` writes only when bytes change and keeps `generated.at` when that timestamp is the only difference. Wiki merges update only `<!-- mkb:… -->` regions.
+A rerun with nothing new must produce zero diff under the KB bundle. `KbWriter` writes only when bytes change and keeps `generated.at` when that timestamp is the only difference. Wiki merges update only `<!-- mkb:… -->` regions. `wiki/rankings.md` and the tag pages' "Most mentioned" lists come from `kb/rankings.py`, a pure function of the records and `[kbs.<kb>.rankings]`. Recency counts back from the KB's newest video, never the clock.

@@ -129,6 +129,27 @@ To grow the vocabulary later:
 2. Run `mkb wiki <kb>` (or `mkb render <kb>` for notes only). No recollect, download, or model call.
 3. Re-fill summaries only if older videos should get the new tag.
 
+## Rankings
+
+`mkb wiki <kb>` writes `wiki/rankings.md`: the entities that the most creators mention, weighted toward recent mentions. It runs with no LLM, so `--no-llm` refreshes it too. `wiki/index.md` links it, and each tag page lists its own top 10.
+
+- **Rows:** one per entity of a ranked kind (default `product`). Each row has creators, videos, latest mention, verdicts, and tags. A detail section lists every creator and video.
+- **Name variants:** names compare without case, accents, punctuation, or spaces (`&` reads as `and`). A name of 2+ words that ends a longer name joins it ("Pacific Chill" joins "Louis Vuitton Pacific Chill").
+- **Clones:** an entity whose summary sets `inspired_by` ranks inside its original's row, with its own counts.
+- **Score:** for each distinct creator, `0.5 ^ (days since their latest mention / half_life_days) x (1 + 0.5 x verdict)`, summed. Days count back from the KB's newest video, so a rerun on the same data gives the same page.
+- **Verdict:** +1, 0, or -1 per creator: the sign of `Entity.sentiment` (when set) or of a short word list over the claims and key points that name only that entity.
+
+```toml
+[kbs.food.rankings]                      # all optional
+kinds = ["product", "organization"]      # default ["product"]
+half_life_days = 365
+top = 50                                 # rows on rankings.md
+aliases = { "LV Pacific Chill" = "Louis Vuitton Pacific Chill" }   # variant -> name
+clones = { "Rayhaan Pacific" = "Louis Vuitton Pacific Chill" }     # clone -> original
+```
+
+`sentiment` and `inspired_by` are optional `Entity` fields. Adding them did not mark summaries stale. Summaries written before them group clones only through `clones`; re-fill a summary to get them from the model.
+
 ## TikTok data export
 
 In the TikTok app or site, open Settings and choose Download your data, in JSON form. Add an `export` source and run `mkb run <kb>`:

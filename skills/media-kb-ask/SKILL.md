@@ -5,7 +5,7 @@ description: Answer questions from a media-kb knowledgebase (TikTok collections 
 
 # Ask a media KB
 
-1. Pick the KB: `mkb status` lists them. Read `index.md`, then `wiki/index.md`, in the bundle under `project.kbs_dir` (see `docs/layout.md`).
+1. Pick the KB: `mkb status` lists them. Read `index.md`, then `wiki/index.md`, in the bundle under `project.kbs_dir` (see `docs/layout.md`). For "most recommended" or "best X" questions, start from `wiki/rankings.md`, then read the cited notes.
 2. Search: `mkb search "<question>" --kb <kb> --json` (hybrid). Narrow with `--creator`, `--topic`, `--hashtag`, `--after YYYY-MM`.
    For structured qmd queries: `qmd query -c <kb> --format json -n 10 $'intent: …\nlex: <exact terms>\nvec: <paraphrase>'`.
 3. Read the top wiki page and video notes in full (`mkb get qmd://<kb>/<path>` or open the file). Snippets are leads, not evidence. `mkb ask "<question>"` prints the top documents in full.
