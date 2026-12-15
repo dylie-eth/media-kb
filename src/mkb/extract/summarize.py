@@ -24,12 +24,14 @@ def user_prompt(
     vocabulary: Mapping[str, Sequence[str]] = {},
     source_tags: Sequence[str] = (),
 ) -> str:
-    """The tags block is not in prompt_sha: tag guidance must not mark existing summaries stale."""
+    """The entities and tags blocks are not in prompt_sha: guidance for optional fields must not mark
+    existing summaries stale."""
     text = (
         env()
         .get_template("summary_user.md.j2")
         .render(meta=meta, transcript=transcript, timeline=timeline, enrichment=enrichment)
     )
+    text += env().get_template("summary_entities.md.j2").render()
     if vocabulary:
         text += (
             env().get_template("summary_tags.md.j2").render(vocabulary=vocabulary, source_tags=source_tags)

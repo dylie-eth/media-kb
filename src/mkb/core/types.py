@@ -52,6 +52,8 @@ type VisionTarget = Literal["local", "openrouter", "external"]
 type WikiTarget = Literal["local", "openrouter", "external"]
 type SttBackend = Literal["auto", "mlx", "faster-whisper"]
 type LlmRole = Literal["vision", "summary", "wiki"]
+type EntityKind = Literal["person", "organization", "product", "place", "work", "concept"]
+type Sentiment = Literal["positive", "mixed", "negative"]
 
 
 def video_key(platform: Platform, vid: str) -> str:

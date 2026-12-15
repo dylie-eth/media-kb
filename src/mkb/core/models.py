@@ -27,6 +27,7 @@ from mkb.core.paths import note_relpath as format_note_relpath
 from mkb.core.status import Status
 from mkb.core.types import (
     DataPolicy,
+    EntityKind,
     Fingerprint,
     Gap,
     Handle,
@@ -34,6 +35,7 @@ from mkb.core.types import (
     LangCode,
     Platform,
     RelPath,
+    Sentiment,
     Sha256,
     SourceId,
     Tag,
@@ -482,7 +484,20 @@ class Quote(Frozen):
 
 class Entity(Frozen):
     name: str
-    kind: Literal["person", "organization", "product", "place", "work", "concept"]
+    kind: EntityKind
+    # Optional fields are omitted when null, so older summaries serialize byte-identically.
+    sentiment: Sentiment | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="The creator's own verdict on this entity in the video (positive: recommends or praises "
+        "it; negative: warns against or criticizes it); null when they give none.",
+    )
+    inspired_by: str | None = Field(
+        default=None,
+        exclude_if=lambda v: v is None,
+        description="When the video presents this entity as a clone, dupe, or alternative of another named "
+        "entity: that entity's name, also listed in entities. Else null.",
+    )
 
 
 class Resource(Frozen):

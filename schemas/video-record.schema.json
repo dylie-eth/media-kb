@@ -263,21 +263,37 @@
     "Entity": {
       "additionalProperties": false,
       "properties": {
-        "kind": {
-          "enum": [
-            "person",
-            "organization",
-            "product",
-            "place",
-            "work",
-            "concept"
+        "inspired_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Kind",
-          "type": "string"
+          "default": null,
+          "description": "When the video presents this entity as a clone, dupe, or alternative of another named entity: that entity's name, also listed in entities. Else null.",
+          "title": "Inspired By"
+        },
+        "kind": {
+          "$ref": "#/$defs/EntityKind"
         },
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "sentiment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sentiment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The creator's own verdict on this entity in the video (positive: recommends or praises it; negative: warns against or criticizes it); null when they give none."
         }
       },
       "required": [
@@ -286,6 +302,17 @@
       ],
       "title": "Entity",
       "type": "object"
+    },
+    "EntityKind": {
+      "enum": [
+        "person",
+        "organization",
+        "product",
+        "place",
+        "work",
+        "concept"
+      ],
+      "type": "string"
     },
     "Frame": {
       "additionalProperties": false,
@@ -592,6 +619,14 @@
       ],
       "title": "Segment",
       "type": "object"
+    },
+    "Sentiment": {
+      "enum": [
+        "positive",
+        "mixed",
+        "negative"
+      ],
+      "type": "string"
     },
     "SourceKind": {
       "enum": [

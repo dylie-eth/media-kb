@@ -38,6 +38,8 @@ mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 
 Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON, and check verbatim quotes against the timeline before put. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return every tag that genuinely applies, and none outside the vocabulary. Your tags replace the seeds: repeat a seed that fits, add a tag the collections missed, leave out a wrong one. Do not invent a tag. Log a missing tag as `video_id` plus the suggestion so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any creator enrichment (`creator_enrichment`). Put relevant found links from it in `resources` (`url`, `note`) and in the prose.
 
+Entities feed `wiki/rankings.md`. For each entity, set `sentiment` (`positive`, `mixed`, `negative`) only when the creator gives a verdict on it, else null. When the video presents an entity as a clone, dupe, or alternative of another, set `inspired_by` to that entity's name and list that entity too. Use the full name once per video ("Louis Vuitton Pacific Chill", not "Pacific Chill").
+
 ## Creator enrichment
 
 ```bash
