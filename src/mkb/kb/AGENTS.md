@@ -10,5 +10,6 @@ Notes, wiki, manifest, indexes, and `validate`. `mkb.core.paths` is the source o
 - `KbWriter` writes are atomic and skip a file whose bytes would not change (`generated.at` is kept when it is the only difference).
 - Wiki code writes only inside `<!-- mkb:… -->` regions. Text outside those regions is the human's. Each creator page links to that creator's notes folder.
 - `<!-- mkb:enrichment -->` on a creator page is written only by `mkb fill put --stage enrichment` (`set_region`). `mkb wiki` keeps it.
-- A synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.
+- A topic synthesis may cite only member videos. `CheckedSynthesis` and `validate_bundle` both enforce this.
+- `wiki/syntheses/<slug>.md` pages are agent-written through `synthesis_page` (`mkb fill put --stage synthesis`), which owns their frontmatter. `mkb wiki` never rewrites them; it lists them in `wiki/index.md` and `wiki/syntheses/index.md`. Rankings and other analyses live there, never as code.
 - Links are relative markdown, never `[[wikilinks]]`. `mkb validate` is the OKF, citation, and media-placement gate (media only under `media/`).

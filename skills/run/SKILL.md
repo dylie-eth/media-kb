@@ -163,6 +163,10 @@ mkb fill put --kb <kb> --stage wiki <topic-slug> <file.json>
 
 `schema` is `Synthesis`. Put validates citations against member videos. Later `mkb wiki` keeps a filled overview while member summaries are unchanged (fingerprint in `x-mkb-wiki`).
 
+## Analyses
+
+Cross-KB answers (most recommended, rankings, comparisons, per-tag top lists) are on demand: follow `skills/media-kb-aggregate/SKILL.md` and save with `mkb fill put --stage synthesis`. After a batch of new summaries, rerun any analysis the operator keeps (same slug).
+
 ## Index and report
 
 ```bash

@@ -38,7 +38,7 @@ mkb fill put --kb <kb> --stage summary <video-id> <file.json>
 
 Follow `system` / `user` / `schema` (`VideoSummary`) from the payload; they are the same templates as the in-process summary LLM. Return only schema-valid JSON, and check verbatim quotes against the timeline before put. If the KB has a tag vocabulary, the prompt lists it with the tags the item's collections seeded, and `schema` limits `tags` to it. Return every tag that genuinely applies, and none outside the vocabulary. Your tags replace the seeds: repeat a seed that fits, add a tag the collections missed, leave out a wrong one. Do not invent a tag. Log a missing tag as `video_id` plus the suggestion so the vocabulary can grow (see `skills/run/SKILL.md`). `put` rejects tags outside the vocabulary. The user prompt includes the timeline, caption, creator profile URL, and any creator enrichment (`creator_enrichment`). Put relevant found links from it in `resources` (`url`, `note`) and in the prose.
 
-Entities feed `wiki/rankings.md`. For each entity, set `sentiment` (`positive`, `mixed`, `negative`) only when the creator gives a verdict on it, else null. When the video presents an entity as a clone, dupe, or alternative of another, set `inspired_by` to that entity's name and list that entity too. Use the full name once per video ("Louis Vuitton Pacific Chill", not "Pacific Chill").
+Entities feed the `entities` table of `mkb sql` and the analyses in `skills/media-kb-aggregate`. For each entity, set `sentiment` (`positive`, `mixed`, `negative`) only when the creator gives a verdict on it, else null. When the video presents an entity as a clone, dupe, or alternative of another, set `inspired_by` to that entity's name and list that entity too. Use the full name once per video ("Louis Vuitton Pacific Chill", not "Pacific Chill").
 
 ## Creator enrichment
 
@@ -56,3 +56,11 @@ mkb fill put --kb <kb> --stage wiki <topic-slug> <file.json>
 ```
 
 `schema` is `Synthesis`. After a batch, run `mkb wiki <kb>` and `mkb index <kb>` (see `skills/run/SKILL.md`).
+
+## Synthesis (saved answers and analyses)
+
+```bash
+mkb fill put --kb <kb> --stage synthesis <slug> <file.md>
+```
+
+Markdown, not JSON. Frontmatter may set only `title`, `description`, and `tags` (vocabulary tags); the title may instead be the first `# ` line. Cite videos as `[^v<video_id>]`, at least one, all in the KB. mkb writes `wiki/syntheses/<slug>.md` with `type: Synthesis`, one `sources` entry per cited video, `updated`, and any missing footnote definitions. The same slug replaces the page. `mkb wiki` never rewrites it and lists it in `wiki/index.md`. `skills/media-kb-aggregate` shows how to build one from `mkb sql`.

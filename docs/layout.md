@@ -46,7 +46,7 @@ In the data repo, use a strict `.gitignore` that tracks notes, wiki pages, and m
       <tag>.md             # type: Index; notes with the tag (also vocabulary tags with none)
     syntheses/
       index.md
-      <YYYY-MM-DD>-<slug>.md   # type: Synthesis; written by you or the ask skill
+      <slug>.md            # type: Synthesis; saved answers and analyses (mkb fill put --stage synthesis)
 ```
 
 Note frontmatter `tags` holds the curated tags only (see Tags in the README). `VideoRecord.tags` is the one tag list. One function (`KBCfg.tags_for`) computes it: the summary's tags when the KB has a vocabulary and the summary returned any, otherwise the source seeds. Seeds never mix into a tagged summary. The manifest, the `tags` SQL table, search, and `wiki/tags/` pages use the same list. Raw hashtags stay in `x-mkb-media.hashtags`. Tag pages are fully generated, with no human regions.

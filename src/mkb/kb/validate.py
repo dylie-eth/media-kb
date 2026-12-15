@@ -94,6 +94,8 @@ def validate_bundle(kb_dir: Path, *, only: set[Path] | None = None) -> list[Prob
             res = str(src.get("resource", ""))
             if not res.startswith("http") and not (p.parent / res).resolve().exists():
                 probs.append(Problem(r, f"citation [^{label}] resolves to a missing note: {res}"))
+        if fm.get("type") == "Synthesis" and not (fm.get("title") and sources):
+            probs.append(Problem(r, "a synthesis needs a title and at least one source"))
         if fm.get("type") == "Video":
             side = p.with_suffix(".json")
             if not side.exists():

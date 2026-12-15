@@ -3,8 +3,10 @@ page's inputs changed; citations enforced; human text outside <!-- mkb:... --> r
 
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -12,7 +14,7 @@ from pydantic import ValidationInfo, model_validator
 
 from mkb import __version__
 from mkb.core.config import Secrets, Settings
-from mkb.core.errors import ItemError
+from mkb.core.errors import ConfigError, ItemError
 from mkb.core.fsutil import dump_yaml, fingerprint, split_frontmatter
 from mkb.core.models import FileChange, KbSnapshot, LlmRequest, Synthesis, VideoRecord
 from mkb.core.paths import NOTES, note_folder
@@ -365,6 +367,7 @@ class MkbCompiler:
             handle = members[0].attribution.creator.handle
             return f"* [{handle}]({prefix}{slug}.md) - {len(members)} videos"
 
+        syntheses = synthesis_links(kb_dir, "syntheses/")
         tl = [topic_line(s, m, "") for s, m in topic_rows]
         cl = [creator_line(s, m, "") for s, m in creator_rows]
         topics_md = "# Topics\n\n" + (chr(10).join(tl) or none_topics) + "\n"
@@ -376,7 +379,9 @@ class MkbCompiler:
             + (chr(10).join(topic_line(s, m, "topics/") for s, m in topic_rows) or none_topics)
             + "\n\n## Creators\n\nSee [all creators](creators/index.md).\n\n"
             + (chr(10).join(creator_line(s, m, "creators/") for s, m in creator_rows) or none_creators)
-            + "\n\n## Syntheses\n\nSaved answers live in [syntheses/](syntheses/index.md).\n"
+            + "\n\n## Syntheses\n\nSaved answers and analyses: [syntheses/](syntheses/index.md).\n\n"
+            + (chr(10).join(syntheses) or "*None yet.*")
+            + "\n"
             + ("\n## Tags\n\nSee [all tags](tags/index.md).\n" if has_tags else "")
         )
         return [
@@ -387,16 +392,97 @@ class MkbCompiler:
         ]
 
     def _syntheses_index(self, kb_dir: Path) -> FileChange:
-        folder = kb_dir / "wiki/syntheses"
-        pages = sorted(p for p in folder.glob("*.md") if p.name != "index.md") if folder.exists() else []
-        items: list[str] = []
-        for page in pages:
-            fm, _ = split_frontmatter(page.read_text())
-            title = str(fm.get("title") or page.stem)
-            items.append(f"* [{title}]({page.name})")
         body = (
             "# Syntheses\n\n"
-            "Saved answers (`type: Synthesis`). The ask skill writes new pages here.\n\n"
-            + _auto("\n".join(items) or "*None yet.*")
+            "Saved answers and analyses (`type: Synthesis`), written by `mkb fill put --stage synthesis`.\n\n"
+            + _auto("\n".join(synthesis_links(kb_dir, "")) or "*None yet.*")
         )
         return self._merge(kb_dir, "wiki/syntheses/index.md", body)
+
+
+def synthesis_links(kb_dir: Path, prefix: str) -> list[str]:
+    """One `* [title](link) - description` line per page under wiki/syntheses/, by file name."""
+    folder = kb_dir / "wiki/syntheses"
+    pages = sorted(p for p in folder.glob("*.md") if p.name != "index.md") if folder.exists() else []
+    items: list[str] = []
+    for page in pages:
+        fm, _ = split_frontmatter(page.read_text())
+        title = str(fm.get("title") or page.stem)
+        desc = f" - {fm['description']}" if fm.get("description") else ""
+        items.append(f"* [{title}]({prefix}{page.name}){desc}")
+    return items
+
+
+SYNTHESIS_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+_CITE = re.compile(r"\[\^v(\d{15,20})\](?!:)")
+_FOOTDEF = re.compile(r"^\[\^(v\d{15,20})\]:", re.MULTILINE)
+_AGENT_KEYS = frozenset({"title", "description", "tags"})
+_MKB_KEYS = frozenset({"type", "sources", "updated"})
+
+
+def synthesis_page(
+    slug: str,
+    text: str,
+    records: Sequence[VideoRecord],
+    vocabulary: Collection[str],
+    today: date,
+) -> FileChange:
+    """wiki/syntheses/<slug>.md from an agent's markdown. The agent gives title (frontmatter or first
+    `# ` line), optional description and tags, and a body citing videos as `[^v<video_id>]`. mkb owns
+    type, sources (one per cited video), updated, and missing footnote definitions."""
+    if not SYNTHESIS_SLUG.match(slug):
+        raise ConfigError(f"slug {slug!r} must match {SYNTHESIS_SLUG.pattern}")
+    fm, body = split_frontmatter(text)
+    if extra := sorted(set(fm) - _AGENT_KEYS - _MKB_KEYS):
+        raise ConfigError(f"unknown frontmatter keys: {', '.join(extra)} (allowed: title, description, tags)")
+    body = body.strip()
+    title = str(fm.get("title") or "").strip()
+    if body.startswith("# "):
+        heading, _, body = body.partition("\n")
+        title = title or heading[2:].strip()
+        body = body.strip()
+    if not title:
+        raise ConfigError("a synthesis needs a title (frontmatter `title` or a first `# ` line)")
+    if "<!-- mkb:" in body:
+        raise ConfigError("a synthesis must not contain mkb region markers")
+    raw_tags = fm.get("tags") or []
+    if not isinstance(raw_tags, list):
+        raise ConfigError("tags must be a list")
+    tags = sorted({str(t) for t in raw_tags})
+    if bad := [t for t in tags if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", t)]:
+        raise ConfigError(f"tags must be lowercase slugs: {', '.join(bad)}")
+    if vocabulary and (bad := [t for t in tags if t not in vocabulary]):
+        raise ConfigError(f"tags outside this KB's vocabulary: {', '.join(bad)}")
+    by_id = {r.attribution.video_id: r for r in records}
+    cited = list(dict.fromkeys(_CITE.findall(body)))
+    if not cited:
+        raise ConfigError("a synthesis must cite at least one video as [^v<video_id>]")
+    if missing := [v for v in cited if v not in by_id]:
+        raise ConfigError(f"cited videos not in this KB: {', '.join(missing)}")
+    defined = set(_FOOTDEF.findall(body))
+    defs: list[str] = []
+    for v in cited:
+        r = by_id[v]
+        if f"v{v}" not in defined:
+            a = r.attribution
+            note = f"../../{r.note_relpath()}"
+            defs.append(
+                f"[^v{v}]: {a.creator.handle}, {a.posted_at.date().isoformat()}, [{title_of(r)}]({note})"
+            )
+    out: dict[str, Any] = {"type": "Synthesis", "title": title}
+    if fm.get("description"):
+        out["description"] = str(fm["description"]).strip()
+    if tags:
+        out["tags"] = tags
+    out["sources"] = [
+        {
+            "id": source_id(by_id[v]),
+            "resource": f"../../{by_id[v].note_relpath()}",
+            "author": f"tiktok:{by_id[v].attribution.creator.handle}",
+        }
+        for v in cited
+    ]
+    out["updated"] = today.isoformat()
+    tail = "\n\n" + "\n".join(defs) if defs else ""
+    content = f"---\n{dump_yaml(out)}---\n\n# {title}\n\n{body}{tail}\n"
+    return FileChange(path=f"wiki/syntheses/{slug}.md", content=content.encode(), kind="wiki")

@@ -1,4 +1,4 @@
-"""Pending / put for external fill (visuals, summaries, wiki, creator enrichment). Same models and
+"""Pending / put for external fill (visuals, summaries, wiki, creator enrichment, syntheses). Same models and
 renderer as the LLM path. Every put holds state/mkb.lock, so it interleaves safely with a run."""
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from mkb.kb.wiki import (
     CheckedSynthesis,
     MkbCompiler,
     needs_wiki,
+    synthesis_page,
     synthesis_user_prompt,
     topic_groups,
     topic_inputs_sha,
@@ -262,6 +263,17 @@ def put_enrichment(kb: str, settings: Settings, secrets: Secrets, slug: str, tex
         content = set_region(page.content.decode(), "enrichment", body)
         KbWriter(kb_dir, utcnow()).apply([FileChange(path=page.path, content=content.encode(), kind="wiki")])
     return page.path
+
+
+def put_synthesis(kb: str, settings: Settings, slug: str, text: str) -> str:
+    """Write wiki/syntheses/<slug>.md (an agent's answer or analysis) with mkb-owned frontmatter.
+    Replaces a page of the same slug; `mkb wiki` never rewrites it and lists it in the indexes."""
+    kb_dir = settings.kb_dir(kb)
+    vocabulary = {t for group in settings.kb(kb).tags.values() for t in group}
+    with _locked(settings):
+        change = synthesis_page(slug, text, read_records(kb_dir), vocabulary, utcnow().date())
+        KbWriter(kb_dir, utcnow()).apply([change])
+    return change.path
 
 
 def put(

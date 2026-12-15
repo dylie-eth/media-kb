@@ -33,6 +33,7 @@ from mkb.kb.validate import validate_bundle
 from mkb.pipeline.fill import pending as fill_pending
 from mkb.pipeline.fill import put as fill_put
 from mkb.pipeline.fill import put_enrichment as fill_put_enrichment
+from mkb.pipeline.fill import put_synthesis as fill_put_synthesis
 from mkb.pipeline.fill import put_wiki as fill_put_wiki
 from mkb.pipeline.registry import available
 from mkb.pipeline.run import (
@@ -430,15 +431,18 @@ def fill_pending_cmd(
 def fill_put_cmd(
     kb: Annotated[str, typer.Option("--kb", help="Knowledgebase name from config [kbs.<name>].")],
     stage: Annotated[
-        Literal["visual", "summary", "wiki", "enrichment"],
-        typer.Option("--stage", help="visual, summary, wiki, enrichment."),
+        Literal["visual", "summary", "wiki", "enrichment", "synthesis"],
+        typer.Option("--stage", help="visual, summary, wiki, enrichment, synthesis."),
     ],
     target: Annotated[
         str,
-        typer.Argument(help="Video id; topic slug for --stage wiki; creator slug for --stage enrichment."),
+        typer.Argument(
+            help="Video id; topic slug for wiki; creator slug for enrichment; page slug for synthesis."
+        ),
     ],
     src: Annotated[
-        Path, typer.Argument(help="JSON file matching the stage schema; markdown for --stage enrichment.")
+        Path,
+        typer.Argument(help="JSON file matching the stage schema; markdown for enrichment and synthesis."),
     ],
 ) -> None:
     """Validate and write through the same renderer as the LLM path. Waits for state/mkb.lock (up to
@@ -450,6 +454,8 @@ def fill_put_cmd(
             out.print(f"wrote {fill_put_wiki(kb, settings, secrets, target, text)}")
         case "enrichment":
             out.print(f"wrote {fill_put_enrichment(kb, settings, secrets, target, text)}")
+        case "synthesis":
+            out.print(f"wrote {fill_put_synthesis(kb, settings, target, text)}")
         case "visual" | "summary":
             out.print(f"wrote {fill_put(kb, settings, secrets, stage, target, text).note_relpath()}")
 
