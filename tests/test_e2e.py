@@ -3,6 +3,7 @@ fake STT and LLM (MLX cannot run on Linux). Plus run-loop behavior: resume, gaps
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -464,3 +465,81 @@ def test_run_order_newest_processes_latest_posted_first(project: Path) -> None:
     done = [i.key for i in store.items("demo", [Status.DONE])]
     store.close()
     assert done == ["tiktok:7300000000000000003"]  # posted 2025-03-01, the newest of the three clips
+
+
+# ---------------------------------------------------------------- source date bounds (after / before)
+
+# TikTok ids whose top 32 bits are the posted time; the last two decode to 1970, so they carry no date.
+_DATED = {
+    "before_2026": "7510763929337856000",  # 2025-06-01
+    "last_day_2025": "7589805071479603200",  # 2025-12-31
+    "new_year": "7590176156653977600",  # 2026-01-01
+    "jan_2": "7590547241828352000",  # 2026-01-02
+}
+_UNDATED = ("100000000000000", "100000000000001")
+
+
+def _bounded_remote(bounds: str) -> None:
+    ref = CollectionRef(kb="remote", source_id="favs", source_kind="collection", discovered_via="fake")
+    items = []
+    for name, vid in _DATED.items():
+        d = Discovered.from_url(f"https://www.tiktok.com/@coach/video/{vid}", ref)
+        assert d is not None
+        posted = {
+            "before_2026": "2025-06-01T12:00:00+00:00",
+            "last_day_2025": "2025-12-31T23:30:00-05:00",  # 2026-01-01 04:30 UTC
+            "new_year": "2026-01-01T00:00:00+00:00",
+            "jan_2": "2026-01-02T08:00:00+00:00",
+        }[name]
+        items.append(d.model_copy(update={"posted_at": datetime.fromisoformat(posted)}))
+    # export and urls sources discover bare links: no posted_at, so the date comes from the id
+    d = Discovered.from_url("https://www.tiktok.com/@coach/video/7612070181942067200", ref)  # 2026-03-01
+    assert d is not None and d.posted_at is None
+    items.append(d)
+    for vid in _UNDATED:
+        d = Discovered.from_url(f"https://www.tiktok.com/@coach/video/{vid}", ref)
+        assert d is not None and d.posted_at is None
+        items.append(d)
+    FAKE.discovered = items
+    toml = Path("mkb.toml")
+    anchor = 'kind = "collection", '
+    toml.write_text(toml.read_text().replace(anchor, anchor + bounds, 1))
+
+
+def _collected(project: Path) -> set[str]:
+    _run("remote", RunOptions(process=False, wiki=False, index=False, command="collect"))
+    store = StateStore(project / "state" / "mkb.db")
+    keys = {i.discovered.video_id for i in store.items("remote")}
+    store.close()
+    return keys
+
+
+def test_collect_without_bounds_keeps_every_item_including_undated(project: Path) -> None:
+    _bounded_remote("")
+    assert _collected(project) == set(_DATED.values()) | set(_UNDATED) | {"7612070181942067200"}
+
+
+def test_collect_after_is_inclusive_and_drops_undated(project: Path) -> None:
+    _bounded_remote("after = 2026-01-01, ")
+    # last_day_2025 is 23:30 at UTC-5, which is 2026-01-01 in UTC
+    assert _collected(project) == {
+        _DATED["last_day_2025"],
+        _DATED["new_year"],
+        _DATED["jan_2"],
+        "7612070181942067200",
+    }
+
+
+def test_collect_before_is_exclusive_and_drops_undated(project: Path) -> None:
+    _bounded_remote('before = "2026-01-01", ')
+    assert _collected(project) == {_DATED["before_2026"]}
+
+
+def test_collect_bounds_keep_only_the_range_and_skip_processing_the_rest(project: Path) -> None:
+    _bounded_remote("after = 2026-01-01, before = 2026-01-02, ")
+    report = _run("remote")
+    store = StateStore(project / "state" / "mkb.db")
+    items = {i.discovered.video_id: i.status for i in store.items("remote")}
+    store.close()
+    assert set(items) == {_DATED["last_day_2025"], _DATED["new_year"]}
+    assert report.discovered == 2

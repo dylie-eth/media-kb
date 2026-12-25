@@ -58,6 +58,13 @@ max_attempts          = 5
 #   id   = "my-saved"
 #   kind = "saved"                 # or "liked"; uses network.cookies_file
 #   user = "@your_collector_account"
+#
+#   [[kbs.fitness-saved.sources]]
+#   id    = "recent-collection"
+#   kind  = "collection"
+#   url   = "https://www.tiktok.com/@you/collection/Fitness-7301111111111111111"
+#   after = 2026-01-01             # posted on or after this UTC date (inclusive)
+#   # before = 2027-01-01          # posted before this UTC date (exclusive)
 
 # Optional tags: a vocabulary per KB (group = allowed tags) and seed tags per source.
 # Draft a starter from collection names plus a sample of captions and hashtags.

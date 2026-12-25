@@ -277,9 +277,10 @@ class Run:
                     )
                     log.warning("collect %s failed: %s", src.id, e)
                     break
-                new, _ = self.store.upsert_discovered(self.kb, page.items)
+                kept = tuple(d for d in page.items if src.keeps(d))
+                new, _ = self.store.upsert_discovered(self.kb, kept)
                 new_total += new
-                self._record_creators(page.items)
+                self._record_creators(kept)
                 self.store.save_cursor(self.kb, src.id, 1, page.next_cursor)
                 if page.next_cursor is None:
                     break

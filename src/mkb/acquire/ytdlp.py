@@ -81,8 +81,6 @@ class YtDlpCollector:
                 d = Discovered.from_ytdlp_entry(entry, ref, now)
             except ValueError:
                 continue  # not a TikTok video id (e.g. a live or an ad); skip at the boundary
-            if source.since and d.posted_at and d.posted_at.date() < source.since:
-                continue
             items.append(d)
         nxt = Cursor(value=str(i + 1)) if i + 1 < len(urls) else None
         return DiscoveryPage(items=tuple(items), next_cursor=nxt)

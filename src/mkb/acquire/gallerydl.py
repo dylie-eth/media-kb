@@ -93,8 +93,6 @@ class GalleryDlCollector:
             )
 
         items = parse_dump(json.loads(out or "[]"), ref_for, utcnow())
-        if source.since:
-            items = [d for d in items if not d.posted_at or d.posted_at.date() >= source.since]
         return DiscoveryPage(items=tuple(items), next_cursor=None)
 
 

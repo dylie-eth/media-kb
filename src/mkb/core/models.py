@@ -58,8 +58,26 @@ class Frozen(BaseModel):
 class _Src(Frozen):
     id: SourceId
     limit: int | None = Field(default=None, ge=1)
-    since: date | None = None
+    after: date | None = None  # keep items posted on or after this UTC date
+    before: date | None = None  # keep items posted before this UTC date
     tags: tuple[Tag, ...] = ()  # applied to every item collected from this source
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.after is not None and self.before is not None and self.after >= self.before:
+            raise ValueError("after must be earlier than before")
+        return self
+
+    def keeps(self, d: Discovered) -> bool:
+        """Whether a discovered item falls in [after, before). With a bound set, an item with no posted
+        date and no TikTok id date is dropped."""
+        if self.after is None and self.before is None:
+            return True
+        posted = d.posted_at or posted_from_id(d.video_id)
+        if posted is None:
+            return False
+        day = posted.astimezone(UTC).date()
+        return (self.after is None or day >= self.after) and (self.before is None or day < self.before)
 
 
 class CollectionSrc(_Src):

@@ -94,6 +94,36 @@ title = "Fitness saves"
 
 Source kinds: `collection`, `profile`, `urls`, `export`, `liked`, `saved`, `local-files`. `liked` and `saved` need cookies from the account that owns those lists. Use a dedicated collector account, never your main TikTok account.
 
+### Source date bounds
+
+Any source can keep only items posted in a date range. Dates are `YYYY-MM-DD`, quoted or not, and compared with the item's posted date in UTC.
+
+```toml
+  [[kbs.coding-productivity.sources]]
+  id    = "coding-productivity-collection"
+  kind  = "collection"
+  url   = "https://www.tiktok.com/@you/collection/Coding-Work-Productivity-7111078187066608430"
+  after = 2026-01-01    # posted on or after this date (inclusive)
+
+  [[kbs.coding-productivity-pre2026.sources]]
+  id     = "coding-productivity-collection"
+  kind   = "collection"
+  url    = "https://www.tiktok.com/@you/collection/Coding-Work-Productivity-7111078187066608430"
+  before = "2026-01-01" # posted before this date (exclusive)
+```
+
+- `after` is inclusive, `before` is exclusive, so the two KBs above split one collection with no overlap and no gap. Set both for a window; `after` must be earlier than `before`.
+- The posted date is the discovery metadata, or the date in the TikTok id when discovery has none (export and urls sources). An item with neither is skipped once a bound is set.
+- `limit` caps what the source lists before the bounds apply, so a limited source can keep fewer items than `limit`.
+- Bounds filter discovery only. Items already in `state/mkb.db` stay there.
+
+To drop items already discovered outside the bounds (no command prunes state):
+
+1. Set the bounds, and make sure no `mkb run` is active.
+2. Delete each out-of-range row from `videos`, `video_sources`, and `stages` in `state/mkb.db` (match `kb` and `key`).
+3. For each deleted item that has a note, delete its `notes/<creator>/<id>.md` and `.json`. If that leaves a creator with no notes, also delete `notes/<creator>/` and `wiki/creators/<creator>.md`; `mkb wiki` does not remove them.
+4. Run `mkb wiki <kb>` to rebuild the manifest, indexes, and wiki, then `mkb index <kb>`. `mkb validate <kb>` should report 0 problems.
+
 `llm.max_usd_per_run` defaults to 5.0. Set `privacy.local_only = true` to forbid hosted calls.
 
 ## Tags

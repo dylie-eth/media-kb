@@ -45,6 +45,8 @@ mkb run my-kb --limit 10 --order newest   # latest posted pending videos first
 mkb search "creatine dose" --kb my-kb
 ```
 
+A source can limit discovery to a posted-date range with `after` (inclusive) and `before` (exclusive), for example to split one collection into a 2026+ KB and a pre-2026 KB. Bounds do not remove items already discovered; see "Source date bounds" in the README for pruning them.
+
 Local files (`kind = "local-files"`) work without TikTok: videos as `<id>.mp4`, photo posts as `<id>/` folders (images + optional audio).
 
 After a run with `vision = "external"` and `summarize = false`, notes keep visual and summary gaps and stay `done`. Photo-post images stay under `media/<handle>/<id>/`. Extracted video frames live in `media/<handle>/<id>/frames/` until visual fill, then are deleted. The video file itself is kept.

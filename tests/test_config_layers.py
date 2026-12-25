@@ -3,6 +3,7 @@ The project file is found from any subdirectory, or set with MKB_CONFIG."""
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -155,3 +156,36 @@ def test_a_project_with_only_mkb_local_toml_is_found(tmp_path: Path, monkeypatch
     monkeypatch.setenv("MKB_CONFIG", str(proj))  # a directory works too
     assert set(load_settings().kbs) == {"beta"}
     assert load_settings().root == proj.resolve()
+
+
+def _source_with(bounds: str) -> str:
+    return (
+        '[kbs.alpha]\ntitle = "Alpha"\n\n  [[kbs.alpha.sources]]\n  id = "col"\n  kind = "collection"\n'
+        '  url = "https://www.tiktok.com/@a/collection/x-1"\n' + bounds
+    )
+
+
+@pytest.mark.parametrize(
+    ("bounds", "after", "before"),
+    [
+        ("  after = 2026-01-01\n", date(2026, 1, 1), None),
+        ('  after = "2026-01-01"\n', date(2026, 1, 1), None),
+        ("  before = 2026-01-01\n", None, date(2026, 1, 1)),
+        ('  before = "2026-01-01"\n', None, date(2026, 1, 1)),
+        ('  after = 2025-06-01\n  before = "2026-01-01"\n', date(2025, 6, 1), date(2026, 1, 1)),
+    ],
+)
+def test_source_date_bounds_parse_quoted_and_unquoted(
+    tmp_path: Path, bounds: str, after: date | None, before: date | None
+) -> None:
+    src = load_settings(_write(tmp_path / "mkb.toml", _source_with(bounds))).kbs["alpha"].sources[0]
+    assert (src.after, src.before) == (after, before)
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    ["  after = 2026-01-01\n  before = 2026-01-01\n", "  after = 2026-02-01\n  before = 2026-01-01\n"],
+)
+def test_source_date_bounds_must_leave_a_range(tmp_path: Path, bounds: str) -> None:
+    with pytest.raises(ConfigError, match="after must be earlier than before"):
+        load_settings(_write(tmp_path / "mkb.toml", _source_with(bounds)))

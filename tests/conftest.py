@@ -21,6 +21,9 @@ def _fast_and_clean(
     for var in ("MKB_LLM__SUMMARY", "MKB_LLM__VISION", "MKB_LLM__WIKI", "MKB_OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     FAKE.reset()
+    from mkb.core.config import Settings
+
+    Settings.toml_path = None  # a failed load_settings in an earlier test must not leak its file
     if request.node.get_closest_marker("ocr") is None:
         from mkb.extract import frames
 

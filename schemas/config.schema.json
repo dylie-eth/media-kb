@@ -3,6 +3,32 @@
     "CollectionSrc": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -25,19 +51,6 @@
           ],
           "default": null,
           "title": "Limit"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
@@ -67,6 +80,32 @@
     "ExportSrc": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -108,19 +147,6 @@
           "format": "path",
           "title": "Path",
           "type": "string"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
@@ -279,6 +305,32 @@
     "LocalFilesSrc": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -306,19 +358,6 @@
           "format": "path",
           "title": "Path",
           "type": "string"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
@@ -386,6 +425,32 @@
       "additionalProperties": false,
       "description": "Live liked/saved list via gallery-dl; needs network.cookies_file of the list owner (v1.3).",
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -411,19 +476,6 @@
           ],
           "default": null,
           "title": "Limit"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
@@ -463,6 +515,32 @@
     "ProfileSrc": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -485,19 +563,6 @@
           ],
           "default": null,
           "title": "Limit"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
@@ -674,6 +739,32 @@
     "UrlsSrc": {
       "additionalProperties": false,
       "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before"
+        },
         "id": {
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
           "title": "Id",
@@ -701,19 +792,6 @@
           "format": "path",
           "title": "Path",
           "type": "string"
-        },
-        "since": {
-          "anyOf": [
-            {
-              "format": "date",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Since"
         },
         "tags": {
           "default": [],
