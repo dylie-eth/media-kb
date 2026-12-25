@@ -127,7 +127,17 @@ def test_sigterm_drains_cleanly_and_a_rerun_finishes(project: Path, clips: Path)
     assert validate_bundle(kb) == []
 
 
-def test_restart_resumes_an_item_at_its_summary(project: Path, clips: Path) -> None:
+def test_restart_resumes_an_item_at_its_summary(
+    project: Path, clips: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mkb.extract import frames as frames_mod
+
+    # Stream and checkpointing are under test, not OCR: skip the slow local OCR so frame extraction stays
+    # well under the 1 s summary latency and both items checkpoint before either summary finishes.
+    sample = frames_mod.sample_frames
+    monkeypatch.setattr(
+        frames_mod, "sample_frames", lambda media, ws, cfg: sample(media, ws, cfg, ocr=lambda img: [])
+    )
     FAKE.discovered = _remote(2, clips)
     FAKE.llm_latency_s = {"summary": 1.0}
     kb = project / "kbs" / "remote"

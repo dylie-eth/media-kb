@@ -77,7 +77,7 @@ class LanesCfg(Section):
 
 
 class FramesCfg(Section):
-    """Frame selection (extract/frames.py). Every distinct visual state becomes a frame; none are capped."""
+    """Frame selection (extract/frames.py). Every state with new content becomes a frame; none are capped."""
 
     scan_fps: float = Field(default=10.0, gt=0, le=60)  # 10 always catches an on-screen state of 0.4 s
     batch: int = Field(default=16, ge=1)  # frames per vision call; more calls, never fewer frames

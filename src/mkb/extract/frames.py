@@ -1,26 +1,30 @@
 """Frame selection: a dense low-res scan keeps one frame per distinct piece of content.
 
 ffmpeg decodes the video once at `frames.scan_fps`. Two stages:
-1. States. Each sample is compared, as a small gray picture in tiles, with every state so far. It is a new
-   state when MIN_TILES tiles changed beyond SHIFT cells of movement, or at all on rigid tiles (an
+1. States (Scanner). Each sample is compared, as a small gray picture in tiles, with every state so far. It
+   is a new state when MIN_TILES tiles changed beyond SHIFT cells of movement, or at all on rigid tiles (an
    overlay). A state counts once the picture holds still for HOLD_S; an overlay-only change counts at once;
-   content that never holds still is taken at its stillest sample after SETTLE_S.
-2. Content. A state is kept as a frame only when it shows something no kept frame shows: an overlay-only
-   change (stage 1 already proved it); new text, i.e. strokes changed on TEXT_TILES tiles that are rigid
-   in both pictures; or new colours, i.e. NEW of a region in colours absent from that region of every kept
-   frame (a new bottle, a new scene). A person gesturing or a camera swaying makes new states, not content.
+   content that never holds still is taken at its stillest sample after SETTLE_S, and at the end of the
+   video a pending state that never held still nor settled is taken the same way.
+2. Content (distinct). A state is kept as a frame only when it shows something no kept frame shows: new
+   on-screen text (read by local OCR, matched fuzzily so OCR jitter on the same caption is not new) or new
+   colours (NEW of a region in colours absent from that region of every kept frame: a new bottle, a new
+   scene). A person gesturing or a camera swaying makes new states, not content.
 Nothing is capped or sampled at fixed intervals: more content means more frames, and vision batches them
 (`frames.batch`).
 """
 
 from __future__ import annotations
 
+import difflib
+import functools
 import hashlib
 import json
-from collections.abc import Iterable
+import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -44,24 +48,22 @@ MIN_TILES: Final = 2  # changed tiles that make a new state
 CUT: Final = 0.5  # share of tiles changed between consecutive samples that starts a new scene
 HOLD_S: Final = 0.3  # a state counts once the picture holds still this long (talking hands rarely do)
 SETTLE_S: Final = 1.0  # content that never holds still is kept after this long
-PEAK: Final = (
-    6  # gray levels a cell must change by, beyond its tile's mean change and a jitter, to be a stroke
-)
-TEXT_STROKES: Final = 1  # cells per tile that make its strokes changed
-TEXT_TILES: Final = 4  # tiles with changed strokes, rigid in both pictures, that make new text
-OVER_MOTION: Final = 0.15  # at most this share of other rigid tiles: the picture moves under its caption
 GRID: Final = 3  # colour regions per side
 Y_BINS, C_BINS = 8, 4  # luma and chroma bins of the colour histogram
 EDGE: Final = 24  # gray-level span around a cell above which it blends two colours: not counted
 ABSENT: Final = 0.002  # a colour under this share of a region and its neighbours is absent there
 NEW: Final = 0.04  # share of a region in absent colours that makes new content
-MOVED: Final = 0.5  # the camera moved when a shift leaves at most this share of the changed tiles
 LONG_SIDE_PX: Final = 1024
+OCR_SCORE: Final = 0.8  # OCR lines below this confidence are noise (bottle texture, logos)
+OCR_CHARS: Final = 3  # shorter lines are noise, unless they are a number (a ranking, a step)
+SAME_LINE: Final = 0.75  # similarity ratio above which two lines are the same text
+SAME_WORD: Final = 0.8  # similarity ratio above which two words are the same word
+GROWN: Final = 2.0  # a seen text shown this many times taller is new again
 VERSION: Final = (
-    f"frames-v2:scan{SCAN_LONG}x{SCAN_SHORT}:cell{CELL}:tile{TILE}:shift{SHIFT}:fine{FINE}:still{STILL}:rigid{RIGID}for{RIGID_S}:diff{DIFF}"
+    f"frames-v4:scan{SCAN_LONG}x{SCAN_SHORT}:cell{CELL}:tile{TILE}:shift{SHIFT}:fine{FINE}:still{STILL}:rigid{RIGID}for{RIGID_S}:diff{DIFF}"
     f":min{MIN_TILES}:cut{CUT}:hold{HOLD_S}:settle{SETTLE_S}"
-    f":content:peak{PEAK}:text{TEXT_TILES}:over{OVER_MOTION}:grid{GRID}:bins{Y_BINS}x{C_BINS}:edge{EDGE}:absent{ABSENT}:new{NEW}:moved{MOVED}"
-    f":px{LONG_SIDE_PX}"
+    f":content:grid{GRID}:bins{Y_BINS}x{C_BINS}:edge{EDGE}:absent{ABSENT}:new{NEW}"
+    f":ocr:rapidocr:score{OCR_SCORE}:chars{OCR_CHARS}:line{SAME_LINE}:word{SAME_WORD}:grown{GROWN}:px{LONG_SIDE_PX}"
 )
 
 type Cells = NDArray[np.int16]
@@ -93,37 +95,6 @@ def _changed(x: Cells, xr: tuple[Cells, Cells], y: Cells, yr: tuple[Cells, Cells
     return tiles > DIFF * TILE * TILE
 
 
-def _tiles(a: NDArray[np.int16]) -> NDArray[np.int16]:
-    """(..., h, w) -> (..., h/TILE, w/TILE, TILE, TILE)."""
-    h, w = a.shape[-2:]
-    return a.reshape(*a.shape[:-2], h // TILE, TILE, w // TILE, TILE).swapaxes(-3, -2)
-
-
-def _strokes(x: Cells, xr: tuple[Cells, Cells], y: Cells, yr: tuple[Cells, Cells]) -> NDArray[np.bool_]:
-    """Tiles where x and y have different strokes beyond a jitter (a uniform brightness shift is not)."""
-    shift = np.repeat(np.repeat(_tiles(x - y).mean(axis=(-2, -1)).round().astype(np.int16), TILE, 0), TILE, 1)
-    (xlo, xhi), (ylo, yhi) = xr, yr
-    d = np.maximum(np.maximum(x - yhi - shift, ylo + shift - x), np.maximum(y + shift - xhi, xlo - y - shift))
-    return (_tiles(d) > PEAK).sum(axis=(-2, -1)) >= TEXT_STROKES
-
-
-def _unexplained(x: Cells, xr: tuple[Cells, Cells], y: Cells, tiles: NDArray[np.bool_]) -> NDArray[np.bool_]:
-    """Of the given tiles (strokes changed from y), those still changed once y is moved by the camera: the
-    shift up to SHIFT cells that leaves the fewest changed tiles in the whole picture, if it leaves at most
-    MOVED of those standing still leaves. A sway or a reframe moves the whole picture and shows nothing
-    new; a caption that changed in place leaves the rest of the picture where it was."""
-    h, w = x.shape
-    py, lo, hi = (np.pad(a, SHIFT, mode="edge") for a in (y, *_range(y, STILL)))
-
-    def strokes(s: tuple[int, int]) -> NDArray[np.bool_]:
-        at = (slice(s[0], s[0] + h), slice(s[1], s[1] + w))
-        return _strokes(x, xr, py[at], (lo[at], hi[at]))
-
-    still = int(strokes((SHIFT, SHIFT)).sum())
-    moved = min((int(strokes(s).sum()), s) for s in np.ndindex(2 * SHIFT + 1, 2 * SHIFT + 1))
-    return tiles if moved[0] > MOVED * still else tiles & strokes(moved[1])
-
-
 def _colours(x: Cells, uv: NDArray[np.uint8] | None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
     """Colour histogram per region (GRID x GRID; edges skipped) and the colours present in each region or
     a neighbour. uv: the two chroma planes at half the cell grid, when the video has colour."""
@@ -148,19 +119,9 @@ def _colours(x: Cells, uv: NDArray[np.uint8] | None) -> tuple[NDArray[np.float32
     return hist.reshape(GRID * GRID, n).astype(np.float32), (near >= ABSENT).reshape(GRID * GRID, n)
 
 
-@dataclass
-class _Frame:
-    """A kept frame, as the content stage compares it."""
-
-    x: Cells
-    near: tuple[Cells, Cells]  # STILL ranges
-    rigid: NDArray[np.bool_]
-    present: NDArray[np.bool_]
-
-
-def _absent(hist: NDArray[np.float32], f: _Frame) -> float:
-    """Largest share of a region in colours absent from that region of f."""
-    return float((hist * ~f.present).sum(axis=-1).max())
+def _absent(hist: NDArray[np.float32], present: NDArray[np.bool_]) -> float:
+    """Largest share of a region in colours absent from that region of a kept frame."""
+    return float((hist * ~present).sum(axis=-1).max())
 
 
 @dataclass
@@ -173,7 +134,6 @@ class _Pick:
     rigid: NDArray[np.bool_]
     since: int
     overlay: int = 0  # rigid tiles changed since the last state: the pick of a moving stretch
-    near: tuple[Cells, Cells] | None = None  # STILL ranges
     colours: tuple[NDArray[np.float32], NDArray[np.bool_]] | None = None
 
 
@@ -189,13 +149,14 @@ def _rank(p: _Pick) -> tuple[int, int]:
 
 @dataclass
 class Scanner:
-    """Pure state machine over scan samples. push() each gray picture (and its chroma), then read kept and
-    cuts. States come from pixels (see the module doc); kept frames are the states with new content."""
+    """Pure state machine over scan samples (stage 1). push() each gray picture (and its chroma), then
+    finish() at the end; states, their colours and cuts are the result."""
 
     fps: float
-    kept: list[int] = field(default_factory=list[int])  # sample index of each kept frame
-    _states: list[int] = field(default_factory=list[int])
-    _frames: list[_Frame] = field(default_factory=list[_Frame])
+    states: list[int] = field(default_factory=list[int])  # sample index of each candidate state
+    colours: list[tuple[NDArray[np.float32], NDArray[np.bool_]]] = field(
+        default_factory=list[tuple[NDArray[np.float32], NDArray[np.bool_]]]
+    )  # colour histogram and present colours of each state, for the content stage
     cuts: list[int] = field(default_factory=list[int])  # sample index of each scene start
     _n: int = 0
     _prev: tuple[Cells, tuple[Cells, Cells]] | None = None
@@ -217,7 +178,7 @@ class Scanner:
         if prev is None:
             self.cuts.append(i)
             none = np.zeros((x.shape[0] // TILE, x.shape[1] // TILE), bool)
-            self._state(_Pick(i, 0, x, xr, fr, none, i, near=near, colours=_colours(x, uv)))
+            self._state(_Pick(i, 0, x, xr, fr, none, i, colours=_colours(x, uv)))
             return
         moved = _changed(x, near, *prev)
         if moved.mean() >= CUT:
@@ -225,7 +186,7 @@ class Scanner:
         still = _still(x, prev[0])
         self._still_for = np.where(still, (0 if self._still_for is None else self._still_for) + 1, 0)
         rigid = self._still_for >= max(1, round(RIGID_S * self.fps))
-        pick = _Pick(i, int(moved.sum()), x, xr, fr, rigid, i, near=near, colours=_colours(x, uv))
+        pick = _Pick(i, int(moved.sum()), x, xr, fr, rigid, i, colours=_colours(x, uv))
         self._held = self._held + 1 if pick.moving <= 1 else 0
         coarse, fine = self._novelty(pick, last_only=True)
         if not (coarse or fine):
@@ -234,7 +195,7 @@ class Scanner:
         held = self._held >= max(1, round(HOLD_S * self.fps))
         if fine and not coarse and self._differs(pick):  # only an overlay changed: keep it now
             self._pending = None
-            self._state(pick, overlay=self._overlaid(pick))
+            self._state(pick)
             return
         if held:
             self._pending = None
@@ -242,7 +203,7 @@ class Scanner:
                 self._state(pick)
             return
         assert self._buf is not None
-        last = self._buf[:, len(self._states) - 1]
+        last = self._buf[:, len(self.states) - 1]
         pick.overlay = int((_changed(x, fr, last[0], (last[3], last[4])) & rigid).sum())
         p = self._pending
         if p is None or _rank(pick) > _rank(p):
@@ -250,10 +211,14 @@ class Scanner:
             self._pending = p = pick
         if (i - p.since) / self.fps >= SETTLE_S:
             self._pending = None
-            if self._differs(p):  # a caption that changed while nearly everything moves is new text
-                # the picture moves under its caption: few rigid tiles besides the caption's
-                over_motion = bool(p.rigid.sum() - p.overlay <= OVER_MOTION * p.rigid.size)
-                self._state(p, overlay=_rank(p)[0] > 0 and over_motion and self._overlaid(p))
+            if self._differs(p):
+                self._state(p)
+
+    def finish(self) -> None:
+        """End of the video: judge a pending state that never held still nor settled."""
+        p, self._pending = self._pending, None
+        if p is not None and self._differs(p):
+            self._state(p)
 
     def _differs(self, p: _Pick) -> bool:
         """True when p differs from every state."""
@@ -263,60 +228,143 @@ class Scanner:
     def _novelty(self, p: _Pick, *, last_only: bool = False) -> tuple[bool, bool]:
         """(coarse, fine): p differs from every state (or the last) on the coarse or the rigid path."""
         assert self._buf is not None
-        k = len(self._states)
+        k = len(self.states)
         ys, lo, hi, flo, fhi = self._buf[:, k - 1 : k] if last_only else self._buf[:, :k]
         coarse = _changed(p.x, p.xr, ys, (lo, hi)).sum(axis=(-2, -1))
         fine = (_changed(p.x, p.fr, ys, (flo, fhi)) & p.rigid).sum(axis=(-2, -1))
         c, f = coarse >= MIN_TILES, fine >= MIN_TILES
         return bool((c | f).all() and c.all()), bool((c | f).all() and f.all())
 
-    def _state(self, p: _Pick, *, overlay: bool = False) -> None:
-        """Record a new state; keep it as a frame if it shows new content."""
-        k = len(self._states)
+    def _state(self, p: _Pick) -> None:
+        """Record a new candidate state."""
+        k = len(self.states)
         if self._buf is None or k == self._buf.shape[1]:
             grown = np.empty((5, max(16, 2 * k), *p.x.shape), np.int16)
             if self._buf is not None:
                 grown[:, :k] = self._buf
             self._buf = grown
         self._buf[:, k] = (p.x, *p.xr, *p.fr)
-        self._states.append(p.i)
-        assert p.near is not None and p.colours is not None
-        hist, present = p.colours
-        if not self._frames or overlay or self._new_colours(hist) or self._new_text(p):
-            self._frames.append(_Frame(p.x, p.near, p.rigid, present))
-            self.kept.append(p.i)
-
-    def _overlaid(self, p: _Pick) -> bool:
-        """Rigid tiles of p changed from the last state in a way no movement of it explains (a camera that
-        sways and pauses makes its whole picture rigid and shifted: not an overlay)."""
-        assert self._buf is not None
-        y = self._buf[0, len(self._states) - 1]
-        changed = _changed(p.x, p.fr, y, (y, y)) & p.rigid
-        assert p.near is not None
-        return int(_unexplained(p.x, p.near, y, changed).sum()) >= MIN_TILES
-
-    def _new_text(self, p: _Pick) -> bool:
-        """Strokes changed, beyond any camera movement, on TEXT_TILES tiles rigid in both p and each kept
-        frame (on p's rigid tiles alone for a frame with none, such as the first one)."""
-        assert p.near is not None
-        changed = []
-        for f in self._frames:  # the cheap check against every frame first
-            tiles = _strokes(p.x, p.near, f.x, f.near) & (p.rigid & f.rigid if f.rigid.any() else p.rigid)
-            if tiles.sum() < TEXT_TILES:
-                return False
-            changed.append((f, tiles))
-        return all(_unexplained(p.x, p.near, f.x, tiles).sum() >= TEXT_TILES for f, tiles in changed)
-
-    def _new_colours(self, hist: NDArray[np.float32]) -> bool:
-        """NEW of some region in colours absent from that region (and its neighbours) of every kept frame."""
-        return all(_absent(hist, f) > NEW for f in self._frames)
+        self.states.append(p.i)
+        assert p.colours is not None
+        self.colours.append(p.colours)
 
 
 def scan(samples: Iterable[NDArray[np.uint8]], fps: float) -> Scanner:
     s = Scanner(fps)
     for g in samples:
         s.push(g)
+    s.finish()
     return s
+
+
+# --- Stage 2: content ---------------------------------------------------------------------------------
+
+
+class ReadText(Protocol):
+    """Reads the text lines of an image as (text, confidence, size) triples; size is the line's text height
+    as a share of the image height."""
+
+    def __call__(self, img: Image.Image) -> Sequence[tuple[str, float, float]]: ...
+
+
+@functools.cache
+def _engine() -> ReadText:
+    from rapidocr import RapidOCR
+    from rapidocr.utils.output import RapidOCROutput
+
+    engine = RapidOCR(params={"Global.log_level": "error"})
+
+    def run(img: Image.Image) -> list[tuple[str, float, float]]:
+        out = engine(img)
+        if not isinstance(out, RapidOCROutput) or out.txts is None or out.scores is None or out.boxes is None:
+            return []
+        sizes = [min(np.ptp(b[:, 0]), np.ptp(b[:, 1])) / img.height for b in out.boxes]
+        return list(zip(out.txts, out.scores, sizes, strict=True))
+
+    return run
+
+
+def read_text(img: Image.Image) -> Sequence[tuple[str, float, float]]:
+    """Local OCR (RapidOCR on onnxruntime; its models ship inside the package)."""
+    return _engine()(img)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _similar(a: str, b: str, ratio: float) -> bool:
+    return difflib.SequenceMatcher(None, a, b).ratio() >= ratio
+
+
+def _matches(n: str, m: str) -> bool:
+    """Same line, allowing OCR jitter (THRILLER / TNRILLER) and a line that is most of another."""
+    if n == m:
+        return True
+    if re.findall(r"\d+", n) != re.findall(r"\d+", m):
+        return False  # a different number is different text: #30 vs #20, step 1 vs step 2
+    short, long = sorted((len(n), len(m)))
+    return _similar(n, m, SAME_LINE) or (short >= 5 and short >= 0.7 * long and (n in m or m in n))
+
+
+class _SeenText:
+    """Text read so far, each line with the largest size it was seen at. A line is new unless it matches a
+    seen line, or every word of it was seen before (a bottle label repeating its caption). A seen line is
+    new again when it appears much larger: a caption naming what a small bottle label already showed."""
+
+    def __init__(self) -> None:
+        self.lines: list[tuple[str, float]] = []
+        self.words: set[str] = set()
+
+    def add(self, lines: Sequence[tuple[str, float, float]]) -> bool:
+        """Remember the confident lines; True when one of them is new."""
+        kept = [
+            (n, _words(t), size)
+            for t, score, size in lines
+            if score >= OCR_SCORE and len(n := _norm(t)) >= (1 if n.isdigit() else OCR_CHARS)
+        ]
+        new = any(self._new(n, ws, size) for n, ws, size in kept)
+        for n, ws, size in kept:
+            self.lines.append((n, size))
+            self.words.update(ws)
+        return new
+
+    def _new(self, n: str, ws: list[str], size: float) -> bool:
+        if matched := [sz for m, sz in self.lines if _matches(n, m)]:
+            return size >= GROWN * max(matched)
+        sig = [w for w in ws if len(w) >= OCR_CHARS or w.isdigit()]
+        return not (sig and all(self._word_seen(w) for w in sig))
+
+    def _word_seen(self, w: str) -> bool:
+        if w in self.words:
+            return True
+        if len(w) < OCR_CHARS:
+            return False
+        return any(
+            (len(m) >= OCR_CHARS and _similar(w, m, SAME_WORD)) or (len(w) >= 4 and w in m)
+            for m in self.words
+        )
+
+
+def distinct(
+    states: Sequence[tuple[Path, tuple[NDArray[np.float32], NDArray[np.bool_]]]],
+    ocr: ReadText = read_text,
+) -> list[int]:
+    """Stage 2: indices of the candidate states (saved image, colours) that show new text or new colours."""
+    seen, kept = _SeenText(), []
+    chosen: list[int] = []
+    for n, (path, (hist, present)) in enumerate(states):
+        with Image.open(path) as img:
+            new_text = seen.add(ocr(img))
+        new_colours = all(_absent(hist, k) > NEW for k in kept)
+        if not kept or new_text or new_colours:
+            kept.append(present)
+            chosen.append(n)
+    return chosen
 
 
 def dhash(img: Image.Image, size: int = 8) -> str:
@@ -385,9 +433,10 @@ def _rgb(yuv: bytes, w: int, h: int) -> Image.Image:
     return Image.fromarray(rgb.clip(0, 255).astype(np.uint8), "RGB")
 
 
-def sample_frames(media: MediaBundle, ws: Workspace, cfg: FramesCfg) -> Sampled:
-    """One decode at scan_fps: each sample is scanned at low res; a kept one is saved at full size from a
-    short ring buffer (a settled pick is at most SETTLE_S old)."""
+def sample_frames(media: MediaBundle, ws: Workspace, cfg: FramesCfg, ocr: ReadText = read_text) -> Sampled:
+    """One decode at scan_fps: each sample is scanned at low res; each candidate state is saved at full
+    size from a short ring buffer (a settled pick is at most SETTLE_S old) as JPEG, then the content stage
+    keeps the states with new text or new colours."""
     if media.images:  # photo post: every slide is a frame; t = slide index
         frames = [
             _frame(Image.open(p), ws.file(f"f{i:04d}.jpg"), float(i), i + 1)
@@ -408,8 +457,15 @@ def sample_frames(media: MediaBundle, ws: Workspace, cfg: FramesCfg) -> Sampled:
     s = Scanner(fps)
     ring: dict[int, bytes] = {}
     keep_back = int(SETTLE_S * fps) + 2
-    frames: list[Frame] = []
+    saved = 0
     timeout = 120 + 3 * (media.info.duration_s or 600)
+
+    def save_states() -> None:
+        nonlocal saved
+        for k in s.states[saved:]:
+            _save(_rgb(ring[k], w, h), ws.file(f"c{saved:04d}.jpg"))
+            saved += 1
+
     for i, raw in enumerate(stream(argv, chunk=size, timeout=timeout)):
         if len(raw) != size:
             break
@@ -425,11 +481,29 @@ def sample_frames(media: MediaBundle, ws: Workspace, cfg: FramesCfg) -> Sampled:
             ]
         )
         s.push(np.asarray(luma.resize(scan_size, Image.Resampling.BOX)), uv)
-        for k in s.kept[len(frames) :]:
-            scene = sum(1 for c in s.cuts if c <= k)
+        save_states()
+    s.finish()
+    save_states()
+    candidates = [(ws.file(f"c{n:04d}.jpg"), c) for n, c in enumerate(s.colours)]
+    chosen = distinct(candidates, ocr)
+    frames: list[Frame] = []
+    for n in chosen:
+        src = candidates[n][0]
+        out = ws.file(f"f{len(frames):04d}.jpg")
+        src.rename(out)
+        k = s.states[n]
+        with Image.open(out) as img:
             frames.append(
-                _frame(_rgb(ring[k], w, h), ws.file(f"f{len(frames):04d}.jpg"), round(k / fps, 2), scene)
+                Frame(
+                    t_s=round(k / fps, 2),
+                    scene_idx=sum(1 for c in s.cuts if c <= k),
+                    sha1=hashlib.sha1(out.read_bytes()).hexdigest(),
+                    dhash=dhash(img),
+                    path=out,
+                )
             )
+    for src, _ in candidates:
+        src.unlink(missing_ok=True)
     duration = media.info.duration_s or s.samples / fps
     starts = [c / fps for c in s.cuts]
     scenes = tuple(

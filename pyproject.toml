@@ -17,6 +17,7 @@ dependencies = [
   "numpy>=2",
   "pillow>=11",
   "openai>=3.59,<4",
+  "rapidocr>=3.10,<4",
 ]
 
 [project.optional-dependencies]

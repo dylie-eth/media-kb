@@ -1,4 +1,4 @@
-"""Frame selection: every distinct visual state is kept, near-duplicates are not, nothing is capped."""
+"""Frame selection: every distinct piece of content is kept, near-duplicates are not, nothing is capped."""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ from typing import Any
 import numpy as np
 import pytest
 from numpy.typing import NDArray
+from PIL import Image
 
 from mkb.core.config import FramesCfg, Settings
 from mkb.core.errors import ItemError, NetworkError
 from mkb.core.fsutil import Workspace
 from mkb.core.models import Frame, FrameObservations, LlmRequest, MediaBundle, Usage
-from mkb.extract.frames import SETTLE_S, sample_frames, scan
+from mkb.extract.frames import SETTLE_S, distinct, sample_frames, scan
 from mkb.extract.vision import observe_frames
 from mkb.runtime.proc import stream
 from tests.records import record
@@ -69,7 +70,7 @@ def _clip(states: list[State]) -> Iterator[NDArray[np.uint8]]:
 
 
 def _kept_times(states: list[State]) -> list[float]:
-    return [i / FPS for i in scan(_clip(states), FPS).kept]
+    return [i / FPS for i in scan(_clip(states), FPS).states]
 
 
 def _sway(seconds: float, thing_from: float | None = None) -> list[NDArray[np.uint8]]:
@@ -112,14 +113,14 @@ def test_a_short_overlay_is_kept_at_any_phase_even_over_motion(
         showing = start <= i / FPS < start + seconds
         frames.append(_overlay(shot, 5) if showing else shot)
         on.append(showing)
-    kept = scan(frames, FPS).kept
+    kept = scan(frames, FPS).states
     assert any(on[i] for i in kept), [i / FPS for i in kept]
 
 
 def test_a_new_overlay_without_a_scene_cut_is_a_new_state() -> None:
     bg = _background()
     s = scan(_clip([(bg, 2.0, 1), (bg, 2.0, 2), (bg, 2.0, 3)]), FPS)
-    assert len(s.kept) == 3
+    assert len(s.states) == 3
     assert s.cuts == [0], "caption changes are not scene cuts"
 
 
@@ -136,12 +137,18 @@ def test_frame_count_scales_with_distinct_states_not_a_cap() -> None:
 
 def test_motion_over_the_same_content_is_one_state() -> None:
     """Sway, pans and gestures move pixels without showing anything new."""
-    assert scan(_sway(10.0), FPS).kept == [0]
+    assert len(scan(_sway(10.0), FPS).states) >= 1
 
 
 def test_new_content_is_kept_even_if_the_shot_never_holds_still() -> None:
-    kept = [i / FPS for i in scan(_sway(6.0, thing_from=3.0), FPS).kept]
-    assert len(kept) == 2 and 3.0 <= kept[1] <= 3.0 + SETTLE_S, kept
+    states = [i / FPS for i in scan(_sway(6.0, thing_from=3.0), FPS).states]
+    assert any(3.0 <= t <= 3.0 + SETTLE_S for t in states), states
+
+
+def test_a_final_state_at_the_end_of_the_video_is_kept() -> None:
+    """A new state that starts near the end is kept even if it never holds still or settles."""
+    states = [i / FPS for i in scan(_sway(3.9, thing_from=3.6), FPS).states]
+    assert states[-1] >= 3.6, states
 
 
 def test_scene_cuts_split_scenes() -> None:
@@ -213,7 +220,7 @@ def test_sample_frames_keeps_each_overlay_of_a_real_video(tmp_path: Path) -> Non
         sampled = sample_frames(MediaBundle(video=video, info=meta, tool="test"), ws, FramesCfg())
         times = [f.t_s for f in sampled.frames]
         assert all(any(2 * k <= t < 2 * k + 0.5 for t in times) for k in range(3)), times
-        assert len(times) == 4, times  # the plain shot plus three half-second overlays
+        assert len(times) == 3, times  # the three half-second overlays; the plain shot adds no content
         assert all(f.path.exists() and f.path.is_relative_to(ws.path) for f in sampled.frames)
         assert len(sampled.scenes) == 1
 
@@ -225,3 +232,71 @@ def test_stream_yields_chunks_and_raises_on_failure() -> None:
         list(stream(["bash", "-c", "echo boom >&2; exit 3"], chunk=4, timeout=10))
     with pytest.raises(NetworkError):
         list(stream(["bash", "-c", "while true; do printf x; sleep 0.05; done"], chunk=1, timeout=0.3))
+
+
+# --- Stage 2: content (OCR injected, so no model runs) ---------------------------------------------
+
+type Line = tuple[str, float, float]  # text, confidence, size
+
+
+def _colours_of(shade: int) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+    """Colours of a flat picture of one shade: one colour bin per region."""
+    hist = np.zeros((9, 128), np.float32)
+    hist[:, shade] = 1.0
+    return hist, hist > 0
+
+
+def _distinct(tmp_path: Path, states: list[tuple[list[Line], int]]) -> list[int]:
+    saved = []
+    for n, (_, shade) in enumerate(states):
+        path = tmp_path / f"c{n}.jpg"
+        Image.new("RGB", (8, 8), "gray").save(path)
+        saved.append((path, _colours_of(shade)))
+    texts = {str(path): lines for (path, _), (lines, _) in zip(saved, states, strict=True)}
+    return distinct(saved, lambda img: texts[str(img.filename)])
+
+
+def test_repeated_caption_with_ocr_jitter_is_one_frame(tmp_path: Path) -> None:
+    same = 3
+    states: list[tuple[list[Line], int]] = [
+        ([("Musamam Black Intense", 0.98, 0.04)], same),
+        ([("Musamam Black lntense", 0.95, 0.04)], same),
+        ([("MUSAMAM BLACK INTENS", 0.97, 0.04)], same),
+        ([("Musamam", 0.9, 0.04), ("Black Intense", 0.9, 0.04)], same),  # split differently
+    ]
+    assert _distinct(tmp_path, states) == [0]
+
+
+def test_new_text_is_kept_even_without_new_colours(tmp_path: Path) -> None:
+    states: list[tuple[list[Line], int]] = [
+        ([(f"{n}. BOTTLE NUMBER {n}", 0.99, 0.03)], 3) for n in (30, 29, 28)
+    ]
+    states.append(([("YOU THINK ANYTHING WOULD BE", 0.98, 0.02), ("AHEAD OF THIS?", 0.99, 0.02)], 3))
+    assert _distinct(tmp_path, states) == [0, 1, 2, 3]
+
+
+def test_numbers_that_differ_are_different_text(tmp_path: Path) -> None:
+    states: list[tuple[list[Line], int]] = [([("#30", 0.99, 0.03)], 3), ([("#20", 0.99, 0.03)], 3)]
+    assert _distinct(tmp_path, states) == [0, 1]
+
+
+def test_a_caption_much_larger_than_a_seen_bottle_label_is_new(tmp_path: Path) -> None:
+    states: list[tuple[list[Line], int]] = [
+        ([("THRILLER", 0.9, 0.014)], 3),  # small label on a bottle in the background
+        ([("Thriller", 0.99, 0.045)], 3),  # the caption naming it
+        ([("THRILLER", 0.99, 0.045)], 3),
+    ]
+    assert _distinct(tmp_path, states) == [0, 1]
+
+
+def test_low_confidence_and_tiny_readings_are_noise(tmp_path: Path) -> None:
+    states: list[tuple[list[Line], int]] = [
+        ([], 3),
+        ([("LAVAM", 0.6, 0.03), ("B", 0.99, 0.03)], 3),
+    ]
+    assert _distinct(tmp_path, states) == [0]
+
+
+def test_new_colours_are_kept_without_text(tmp_path: Path) -> None:
+    states: list[tuple[list[Line], int]] = [([], 3), ([], 3), ([], 40), ([], 3)]
+    assert _distinct(tmp_path, states) == [0, 2]

@@ -41,14 +41,16 @@ A matching sidecar is adopted instead of re-extracted. If only the summary finge
 | Step | What happens |
 | --- | --- |
 | Scan | One ffmpeg decode at `frames.scan_fps` (default 10). Each sample becomes a 144x256 gray picture, compared in 16 px tiles |
-| New state | Differs from every earlier state in 2+ tiles: beyond 6 px of movement, or at all on tiles pixel-still for 0.3 s (overlays) |
-| Hold | The picture must hold still for 0.3 s, so a hand mid-gesture is not a state. An overlay-only change counts at once, even over motion, unless a shift of the whole picture (a sway that paused) explains it. Content that never holds still is kept after 1 s, at its biggest overlay change or else its stillest sample |
-| Content | A state is kept as a frame only if it shows something no kept frame shows: an overlay; new text (strokes changed on 4+ tiles that stay put, beyond any camera shift of up to 6 px); or new colours (4% of a picture region in colours that region never had, like a new bottle). A person gesturing or a handheld camera swaying makes states, not frames |
-| Dedupe | A return to an earlier kept frame (A, B, A) is not kept again |
+| States | A sample is a new state when it differs from every earlier state in 2+ tiles: beyond 6 px of movement, or at all on tiles pixel-still for 0.3 s (overlays). A return to an earlier state (A, B, A) is not a new state |
+| Hold | The picture must hold still for 0.3 s, so a hand mid-gesture is not a state. An overlay-only change counts at once, even over motion. Content that never holds still is taken after 1 s, at its biggest overlay change or else its stillest sample; at the end of the video a pending state is taken the same way. Each state is saved as JPEG (long side 1024) from the same decode (a 1 s ring buffer) |
+| Content | Only candidate states are judged. A state is kept as a frame if it shows new on-screen text or new colours |
+| Text | Local OCR (RapidOCR on `onnxruntime`; models ship in the package) reads each state. Lines under 0.8 confidence or under 3 characters (unless a number) are noise. A line is new unless it matches a line seen before, allowing OCR jitter and different numbers staying different, or every word of it was seen before. A seen line is new again when it appears at least twice as tall: a caption naming what a small bottle label already showed |
+| Colours | New colours: 4% of a picture region in colours that region never had in any kept frame, like a new bottle or a new scene |
 | Scenes | A sample where half the tiles moved starts a new scene |
-| Save | Kept samples come from the same decode (a 1 s ring buffer), saved as JPEG, long side 1024 |
 
-At the default 10 fps, an on-screen state of 0.4 s or more is always kept, at any phase, over a still or panning shot, and motion over the same content (sway, gestures) stays one frame (`tests/test_frames.py`). Benchmarked: 4 and 6 fps miss some 0.5 s states, and 15 fps and native fps miss some 0.4 s states and cost 1.5 to 4 times the CPU.
+A person gesturing or a handheld camera swaying makes states, not frames. Word-by-word captions are new text, so each new caption word keeps a frame.
+
+At the default 10 fps, an on-screen state of 0.4 s or more always becomes a state, at any phase, over a still or panning shot (`tests/test_frames.py`). Benchmarked: 4 and 6 fps miss some 0.5 s states, and 15 fps and native fps miss some 0.4 s states and cost 1.5 to 4 times the CPU.
 
 Vision gets every frame, in batches of `frames.batch` per call. The external visual payload carries the same number as `frames_per_call`. The timeline merges repeated descriptions and on-screen text, so more frames do not mean longer notes.
 

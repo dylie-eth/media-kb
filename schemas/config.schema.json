@@ -142,7 +142,7 @@
     },
     "FramesCfg": {
       "additionalProperties": false,
-      "description": "Frame selection (extract/frames.py). Every distinct visual state becomes a frame; none are capped.",
+      "description": "Frame selection (extract/frames.py). Every state with new content becomes a frame; none are capped.",
       "properties": {
         "batch": {
           "default": 16,
