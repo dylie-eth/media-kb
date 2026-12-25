@@ -27,6 +27,11 @@ class Platform(StrEnum):
     TIKTOK = "tiktok"
 
 
+class Order(StrEnum):
+    OLDEST = "oldest"  # discovery order, then key
+    NEWEST = "newest"  # latest posted_at first; undated items last, by key descending
+
+
 class DataPolicy(StrEnum):
     LOCAL = "local"
     ZDR = "zdr"

@@ -17,6 +17,7 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 from mkb.core.errors import IllegalTransition, LockTimeout, RunActive
 from mkb.core.models import CollectionRef, Discovered
 from mkb.core.status import TERMINAL, TRANSITIONS, Status
+from mkb.core.types import Order
 from mkb.state.store import StateStore
 
 KB = "kb"
@@ -154,4 +155,21 @@ def test_recover_returns_processing_items_and_clears_tmp(tmp_path: Path) -> None
     assert store.counts(KB) == {"pending": 1}
     assert not (tmp / "mkb").exists()
     assert (tmp / "food-put.lock").is_file() and (tmp / "fill-out" / "item.json").is_file()
+    store.close()
+
+
+def test_next_batch_order_newest_takes_latest_posted_first(tmp_path: Path) -> None:
+    store = StateStore(tmp_path / "mkb.db")
+    day = datetime(2026, 1, 1, tzinfo=UTC)
+    # discovered together, so the default order is by key; posted dates run the other way, except item 2
+    posted = {1: day + timedelta(days=3), 2: day, 3: day + timedelta(days=1), 4: None}
+    store.upsert_discovered(KB, [disc(i).model_copy(update={"posted_at": posted[i]}) for i in (3, 1, 4, 2)])
+    k = {i: disc(i).key for i in posted}
+
+    def keys(order: Order) -> list[str]:
+        return [i.key for i in store.next_batch(KB, 4, datetime.now(UTC), order)]
+
+    assert keys(Order.OLDEST) == [k[1], k[2], k[3], k[4]]
+    assert keys(Order.NEWEST) == [k[1], k[3], k[2], k[4]]  # undated last
+    assert [i.key for i in store.next_batch(KB, 2, datetime.now(UTC))] == [k[1], k[2]]
     store.close()

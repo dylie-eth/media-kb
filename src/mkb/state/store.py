@@ -18,7 +18,7 @@ from mkb.core.errors import ErrorClass, LockTimeout, RunActive
 from mkb.core.fsutil import scratch_root
 from mkb.core.models import CollectionRef, Cursor, Discovered, ItemState, RunReport
 from mkb.core.status import Status, check_transition
-from mkb.core.types import Gap, RunId, new_run_id, utcnow
+from mkb.core.types import Gap, Order, RunId, new_run_id, utcnow
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS videos (
@@ -201,17 +201,21 @@ class StateStore:
             args += [s.value for s in statuses]
         return [self._row(r) for r in self._db.execute(q + " ORDER BY key", args)]
 
-    def next_batch(self, kb: str, limit: int, now: datetime) -> list[ItemState]:
-        """Pending items plus retries whose backoff elapsed (moved to pending), oldest first."""
+    def next_batch(self, kb: str, limit: int, now: datetime, order: Order = Order.OLDEST) -> list[ItemState]:
+        """Pending items plus retries whose backoff elapsed (moved to pending), in `order`."""
         for r in self._db.execute(
             "SELECT * FROM videos WHERE kb=? AND status='retry' "
             "AND (next_attempt_at IS NULL OR next_attempt_at<=?)",
             (kb, _iso(now)),
         ).fetchall():
             self.transition(self._row(r), Status.PENDING)
+        by = (
+            "discovered_at, key"
+            if order is Order.OLDEST
+            else "json_extract(discovered_json, '$.posted_at') DESC, key DESC"
+        )
         rows = self._db.execute(
-            "SELECT * FROM videos WHERE kb=? AND status='pending' ORDER BY discovered_at, key LIMIT ?",
-            (kb, limit),
+            f"SELECT * FROM videos WHERE kb=? AND status='pending' ORDER BY {by} LIMIT ?", (kb, limit)
         ).fetchall()
         return [self._row(r) for r in rows]
 

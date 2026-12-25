@@ -41,6 +41,7 @@ On an ephemeral VM, keep model weights in `model-cache/` (gitignored, not a dot-
 ```bash
 mkb init my-kb         # starter ./mkb.toml; checklist in skills/run/SKILL.md
 mkb run my-kb --limit 10
+mkb run my-kb --limit 10 --order newest   # latest posted pending videos first
 mkb search "creatine dose" --kb my-kb
 ```
 

@@ -12,7 +12,7 @@ from mkb.core.errors import NetworkError, RateLimited, Unavailable
 from mkb.core.fsutil import split_frontmatter
 from mkb.core.models import CollectionRef, Discovered, VideoRecord
 from mkb.core.status import Status
-from mkb.core.types import Gap, utcnow
+from mkb.core.types import Gap, Order, utcnow
 from mkb.kb.manifest import read_manifest, read_records
 from mkb.kb.validate import validate_bundle
 from mkb.pipeline.run import Providers, RunOptions, rebuild_state, requeue, run_kb
@@ -456,3 +456,11 @@ def test_unicode_line_breaks_in_a_caption_keep_one_manifest_row_per_line(project
     (kb / "manifest.jsonl").write_text(text.replace("\\u2028", "\u2028").replace("\\u2029", "\u2029"))
     assert {r.key: r.caption for r in read_manifest(kb)}[rec.key] == caption
     assert validate_bundle(kb) == []
+
+
+def test_run_order_newest_processes_latest_posted_first(project: Path) -> None:
+    _run(opts=RunOptions(index=False, limit=1, order=Order.NEWEST))
+    store = StateStore(project / "state" / "mkb.db")
+    done = [i.key for i in store.items("demo", [Status.DONE])]
+    store.close()
+    assert done == ["tiktok:7300000000000000003"]  # posted 2025-03-01, the newest of the three clips

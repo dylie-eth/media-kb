@@ -28,7 +28,7 @@ from mkb.core.models import (
     VideoSummary,
 )
 from mkb.core.status import Status
-from mkb.core.types import Kind
+from mkb.core.types import Kind, Order
 from mkb.kb.validate import validate_bundle
 from mkb.pipeline.fill import pending as fill_pending
 from mkb.pipeline.fill import put as fill_put
@@ -216,9 +216,13 @@ def run(
     index: Annotated[bool, typer.Option(help="Update the qmd index.")] = True,
     embed: Annotated[bool, typer.Option(help="Compute qmd embeddings (slow first time).")] = True,
     wiki_llm: Annotated[bool, typer.Option(help="LLM synthesis on topic pages.")] = True,
+    order: Annotated[
+        Order,
+        typer.Option(help="Which pending videos first: oldest (discovery order) or newest (posted date)."),
+    ] = Order.OLDEST,
 ) -> None:
     """collect + process + wiki + index: the everyday command. Safe to rerun; resumes."""
-    _run(kb, RunOptions(limit=limit, index=index, embed=embed, wiki_llm=wiki_llm))
+    _run(kb, RunOptions(limit=limit, index=index, embed=embed, wiki_llm=wiki_llm, order=order))
 
 
 @app.command()

@@ -147,7 +147,7 @@ lists = ["favorites"]   # or ["liked"], or both
 
 | Command | What it does |
 |---|---|
-| `mkb run <kb>` | collect, process, wiki, and index; resumable. Process streams each video through download, transcribe, visual, and summary |
+| `mkb run <kb> [--limit N] [--order oldest\|newest]` | collect, process, wiki, and index; resumable. `--order newest` takes the latest posted pending videos first (default `oldest`: discovery order, then key). Process streams each video through download, transcribe, visual, and summary |
 | `mkb collect` / `process` | discovery only, or processing only |
 | `mkb status [kb]` | counts, last run, recent errors |
 | `mkb retry <kb> [--dead] [--gaps]` | requeue failures, or fill missing summary or visuals |

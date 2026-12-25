@@ -57,7 +57,7 @@ from mkb.core.models import (
 from mkb.core.paths import MediaStore, find_sidecar, move_note_pair, relocate_by_uid
 from mkb.core.protocols import Collector, Downloader, Llm, SearchIndex, Transcriber, WikiCompiler
 from mkb.core.status import Status
-from mkb.core.types import DataPolicy, Gap, Kind, Lane, LlmRole, utcnow
+from mkb.core.types import DataPolicy, Gap, Kind, Lane, LlmRole, Order, utcnow
 from mkb.extract import frames as frames_mod
 from mkb.extract import stt as stt_mod
 from mkb.extract import vad as vad_mod
@@ -232,6 +232,7 @@ class Run:
         lanes: Lanes | None = None,
         *,
         force: bool = False,
+        order: Order = Order.OLDEST,
     ) -> None:
         self.kb, self.settings, self.p, self.store, self.run_id, self.now = (
             kb,
@@ -254,6 +255,7 @@ class Run:
         self._vad: vad_mod.SpeechGater | None = None
         self.changed: list[str] = []
         self.force = force
+        self.order = order
         self.seen_creators: dict[str, str] = {}
         self._creator_votes: dict[str, Counter[str]] = {}
 
@@ -357,7 +359,7 @@ class Run:
         try:
             try:
                 async with asyncio.TaskGroup() as tg:
-                    for item in self.store.next_batch(self.kb, limit=limit, now=utcnow()):
+                    for item in self.store.next_batch(self.kb, limit=limit, now=utcnow(), order=self.order):
                         await flow.admit()  # backpressure: claim the next item only when it can enter
                         self.breaker.check()
                         self._check_budget()
@@ -871,6 +873,7 @@ class RunOptions:
     source: str | None = None
     command: str = "run"
     force: bool = False  # re-extract from kept media even when fingerprints match
+    order: Order = Order.OLDEST
 
 
 def run_kb(
@@ -891,7 +894,9 @@ def run_kb(
             with store.write_lock(settings.project.lock_timeout_s):
                 store.recover(settings.project.tmp_dir)
             run_id = store.begin_run(kb, opts.command)
-            run = Run(kb, settings, providers, store, run_id, utcnow(), lanes, force=opts.force)
+            run = Run(
+                kb, settings, providers, store, run_id, utcnow(), lanes, force=opts.force, order=opts.order
+            )
             discovered = run.collect(opts.source) if opts.collect else 0
             with contextlib.ExitStack() as stack:
                 if (opts.process or opts.wiki) and _needs_local_server(settings, providers):
