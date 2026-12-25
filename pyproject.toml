@@ -38,6 +38,7 @@ dev = [
   "hypothesis>=6.170",
   "syrupy>=7.0,<8",
   "pre-commit>=4",
+  "pytest-xdist>=3.6",
 ]
 
 [project.scripts]
@@ -91,5 +92,6 @@ markers = [
   "mac: needs Apple Silicon + the mac extra (real MLX models)",
   "live: touches the network (TikTok canaries)",
   "qmd: needs the qmd CLI on PATH",
+  "ocr: runs the real RapidOCR model (stubbed everywhere else)",
 ]
-addopts = "-m 'not mac and not live'"
+addopts = "-n auto -m 'not mac and not live'"

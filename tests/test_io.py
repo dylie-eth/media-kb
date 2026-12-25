@@ -31,9 +31,9 @@ def test_proc_timeout_kills_the_whole_process_group(tmp_path: Path) -> None:
     marker = tmp_path / "child-alive"
     t0 = time.monotonic()
     with pytest.raises(NetworkError):
-        run(["bash", "-c", f"(sleep 3; touch {marker}) & sleep 30"], timeout=0.5)
-    assert time.monotonic() - t0 < 5
-    time.sleep(3.5)
+        run(["bash", "-c", f"(sleep 1; touch {marker}) & sleep 30"], timeout=0.5)
+    assert time.monotonic() - t0 < 3
+    time.sleep(1.5)
     assert not marker.exists(), "background child survived the timeout"
 
 

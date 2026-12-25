@@ -198,6 +198,7 @@ def test_vision_batches_every_frame_across_calls(tmp_path: Path) -> None:
     assert usage.input_tokens == 3 and usage.cost_usd == pytest.approx(0.03)
 
 
+@pytest.mark.ocr
 def test_sample_frames_keeps_each_overlay_of_a_real_video(tmp_path: Path) -> None:
     import shutil
     import subprocess
